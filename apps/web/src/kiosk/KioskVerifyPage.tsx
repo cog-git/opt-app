@@ -19,7 +19,7 @@ import {
   startCamera,
   stopCamera,
 } from './faceEngine';
-import { getEnrolmentsForMatch, getEnrolmentById } from './faceStore';
+import { getEnrolmentsForMatch, getEnrolmentById, syncFaceTemplates } from './faceStore';
 import { registerUser } from './store';
 
 function FaceIcon() {
@@ -85,11 +85,6 @@ export function KioskVerifyPage() {
   }, [navigate]);
 
   useEffect(() => {
-    if (getEnrolmentsForMatch().length === 0) {
-      setStatus('no-enrolments');
-      return;
-    }
-
     let cancelled = false;
     let timer: number | undefined;
 
@@ -114,6 +109,15 @@ export function KioskVerifyPage() {
     };
 
     (async () => {
+      // Pick up any face enrolled on another kiosk at this org, and refresh
+      // our own earlier enrolments, before deciding whether anyone's enrolled.
+      await syncFaceTemplates();
+      if (cancelled) return;
+      if (getEnrolmentsForMatch().length === 0) {
+        setStatus('no-enrolments');
+        return;
+      }
+
       try {
         const [stream] = await Promise.all([startCamera(), loadFaceModels()]);
         if (cancelled) {

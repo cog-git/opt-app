@@ -1,6 +1,7 @@
 import type {
   ActivityEntry,
   Client,
+  FaceTemplate,
   Job,
   JobStatus,
   PublicUser,
@@ -167,6 +168,21 @@ export function mapScreen(r: Row): Screen {
     name: str(r.name),
     deviceToken: str(r.device_token),
     lastSeenAt: strOrNull(r.last_seen_at),
+    archivedAt: strOrNull(r.archived_at),
+    createdAt: str(r.created_at),
+    updatedAt: str(r.updated_at),
+  };
+}
+
+/** Never includes the template bytea — callers that need the embedding decrypt it separately. */
+export function mapFaceTemplate(r: Row): FaceTemplate {
+  return {
+    id: str(r.id),
+    tenantId: str(r.tenant_id),
+    userId: str(r.user_id),
+    algo: str(r.algo),
+    consentAt: str(r.consent_at),
+    consentText: str(r.consent_text),
     archivedAt: strOrNull(r.archived_at),
     createdAt: str(r.created_at),
     updatedAt: str(r.updated_at),

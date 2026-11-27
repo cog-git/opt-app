@@ -10,7 +10,7 @@
 
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Button, Field, Logo } from '@opt/ui';
+import { Button, Logo } from '@opt/ui';
 import {
   loadFaceModels,
   computeDescriptor,
@@ -19,6 +19,10 @@ import {
 } from './faceEngine';
 import { addEnrolment } from './faceStore';
 import { registerUser } from './store';
+import { listKioskStaff, type KioskStaff } from '../api';
+
+const CONSENT_TEXT =
+  'I consent to OPT storing an encrypted face template to identify me at clock-in. No photo is kept, and I can withdraw and have it deleted at any time.';
 
 function BackIcon() {
   return (
@@ -33,8 +37,11 @@ const CAPTURE_STEPS = ['Look straight ahead', 'Turn slightly left', 'Turn slight
 export function KioskEnrolPage() {
   const navigate = useNavigate();
   const [step, setStep] = useState<'details' | 'capture' | 'done'>('details');
-  const [name, setName] = useState('');
+  const [staff, setStaff] = useState<KioskStaff[]>([]);
+  const [staffError, setStaffError] = useState('');
+  const [staffId, setStaffId] = useState('');
   const [consent, setConsent] = useState(false);
+  const [saveError, setSaveError] = useState('');
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -47,7 +54,17 @@ export function KioskEnrolPage() {
   const [busy, setBusy] = useState(false);
   const [hint, setHint] = useState('');
 
-  const detailsValid = name.trim().length > 1 && consent;
+  const selectedStaff = staff.find((s) => s.id === staffId);
+  const detailsValid = !!selectedStaff && consent;
+
+  // Load the org's real staff list to pick from — ties the enrolment to a
+  // real, reportable backend user instead of a free-typed name. Requires a
+  // kiosk pairing (or, in preview mode, a signed-in admin session).
+  useEffect(() => {
+    listKioskStaff()
+      .then(setStaff)
+      .catch(() => setStaffError('Could not load staff. This kiosk needs to be paired and online to enrol a face.'));
+  }, []);
 
   // Bring up camera + models when we enter the capture step; tear down on leave.
   useEffect(() => {
@@ -86,6 +103,25 @@ export function KioskEnrolPage() {
     };
   }, [step]);
 
+  const trySave = useCallback(async () => {
+    if (!selectedStaff) return;
+    setBusy(true);
+    setSaveError('');
+    try {
+      const entry = await addEnrolment(selectedStaff.id, selectedStaff.displayName, descriptorsRef.current, CONSENT_TEXT);
+      registerUser(entry.id, entry.name);
+      stopCamera(streamRef.current);
+      streamRef.current = null;
+      setStep('done');
+    } catch (err) {
+      setSaveError(
+        err instanceof Error ? err.message : 'Could not save this enrolment. Check the connection and try again.',
+      );
+    } finally {
+      setBusy(false);
+    }
+  }, [selectedStaff]);
+
   const handleCapture = useCallback(async () => {
     if (!videoRef.current || busy) return;
     setBusy(true);
@@ -99,18 +135,15 @@ export function KioskEnrolPage() {
       descriptorsRef.current.push(descriptor);
       const next = captureIndex + 1;
       if (next >= CAPTURE_STEPS.length) {
-        const entry = addEnrolment(name, descriptorsRef.current);
-        registerUser(entry.id, entry.name);
-        stopCamera(streamRef.current);
-        streamRef.current = null;
-        setStep('done');
-      } else {
-        setCaptureIndex(next);
+        setBusy(false);
+        await trySave();
+        return;
       }
+      setCaptureIndex(next);
     } finally {
       setBusy(false);
     }
-  }, [busy, captureIndex, name]);
+  }, [busy, captureIndex, trySave]);
 
   return (
     <div style={{ minHeight: '100vh', background: 'var(--porcelain)', display: 'flex', flexDirection: 'column' }}>
@@ -141,12 +174,34 @@ export function KioskEnrolPage() {
               </p>
             </div>
 
-            <Field
-              label="Your name"
-              placeholder="e.g. Sarah Mitchell"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-            />
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              <label style={{ fontSize: 13, fontWeight: 600, color: 'var(--muted)' }}>Who are you?</label>
+              {staffError ? (
+                <div style={{
+                  padding: '14px 16px', borderRadius: 14, background: 'var(--rose-soft)',
+                  color: 'var(--rose-deeper)', fontSize: 14, fontWeight: 600, lineHeight: 1.5,
+                }}>
+                  {staffError}
+                </div>
+              ) : (
+                <select
+                  value={staffId}
+                  onChange={(e) => setStaffId(e.target.value)}
+                  style={{
+                    width: '100%', padding: '14px 16px', borderRadius: 14,
+                    border: '1.5px solid var(--line)', fontSize: 16, fontWeight: 600,
+                    fontFamily: 'inherit', color: 'var(--ink)', background: '#fff',
+                  }}
+                >
+                  <option value="" disabled>
+                    {staff.length === 0 ? 'Loading staff…' : 'Select your name'}
+                  </option>
+                  {staff.map((s) => (
+                    <option key={s.id} value={s.id}>{s.displayName}</option>
+                  ))}
+                </select>
+              )}
+            </div>
 
             <label style={{
               display: 'flex', gap: 12, alignItems: 'flex-start', marginTop: 22,
@@ -158,10 +213,7 @@ export function KioskEnrolPage() {
                 onChange={(e) => setConsent(e.target.checked)}
                 style={{ width: 20, height: 20, marginTop: 2, accentColor: 'var(--sky)', flexShrink: 0 }}
               />
-              <span>
-                I consent to OPT storing an encrypted face template to identify me at clock-in.
-                No photo is kept, and I can withdraw and have it deleted at any time.
-              </span>
+              <span>{CONSENT_TEXT}</span>
             </label>
 
             <div style={{ marginTop: 26 }}>
@@ -236,8 +288,25 @@ export function KioskEnrolPage() {
               </div>
             )}
 
+            {saveError && (
+              <div style={{
+                width: 320, padding: '20px 22px', borderRadius: 18,
+                background: 'var(--rose-soft)', color: 'var(--rose-deeper)',
+                textAlign: 'center', fontSize: 14, fontWeight: 600, lineHeight: 1.5,
+              }}>
+                {saveError}
+              </div>
+            )}
+
             {cameraError ? (
               <Button variant="ghost" onClick={() => navigate('/kiosk')}>Back to kiosk</Button>
+            ) : saveError ? (
+              <div style={{ display: 'flex', gap: 12 }}>
+                <Button variant="primary" disabled={busy} onClick={trySave}>
+                  {busy ? 'Saving…' : 'Try again'}
+                </Button>
+                <Button variant="ghost" onClick={() => navigate('/kiosk')}>Back to kiosk</Button>
+              </div>
             ) : (
               <Button
                 variant="primary"
@@ -263,7 +332,7 @@ export function KioskEnrolPage() {
             </div>
             <div style={{ textAlign: 'center', maxWidth: 440 }}>
               <h1 style={{ fontSize: 32, fontWeight: 800, letterSpacing: '-.5px', marginBottom: 10 }}>
-                You're all set{name.trim() ? `, ${name.trim().split(' ')[0]}` : ''}
+                You're all set{selectedStaff ? `, ${selectedStaff.displayName.split(' ')[0]}` : ''}
               </h1>
               <p style={{ fontSize: 16, color: 'var(--muted)', fontWeight: 500 }}>
                 Your face is registered. Next time, just look at the screen to clock in.

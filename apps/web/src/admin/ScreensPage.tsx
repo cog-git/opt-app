@@ -5,7 +5,8 @@
  * log via the store.
  */
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import QRCode from 'qrcode';
 import { Button } from '@opt/ui';
 import {
   getScreens,
@@ -19,6 +20,7 @@ import {
   getWorkshopById,
 } from './adminStore';
 import type { Screen } from './adminStore';
+import { requestScreenPairingCode } from '../api';
 import { Badge, Modal, ConfirmDialog, SelectField } from './components';
 import { PlusIcon } from './adminIcons';
 import { useOrgScope } from './AdminLayout';
@@ -43,6 +45,7 @@ export function ScreensPage() {
   const [showArchived, setShowArchived] = useState(false);
   const [pendingArchive, setPendingArchive] = useState<Screen | null>(null);
   const [archiving, setArchiving] = useState(false);
+  const [pairing, setPairing] = useState<Screen | null>(null);
   const [tick, setTick] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -129,7 +132,6 @@ export function ScreensPage() {
             <tr>
               <th>Name</th>
               <th>Workshop</th>
-              <th>Device token</th>
               <th>Last seen</th>
               <th>Status</th>
               <th style={{ textAlign: 'right' }}>Actions</th>
@@ -138,7 +140,7 @@ export function ScreensPage() {
           <tbody>
             {visible.length === 0 && (
               <tr>
-                <td colSpan={6}>
+                <td colSpan={5}>
                   <div className="admin__empty">
                     {loading
                       ? 'Loading screens…'
@@ -158,7 +160,6 @@ export function ScreensPage() {
                 <tr key={s.id} className={archived ? 'is-archived' : undefined}>
                   <td><span className="admin__strong">{s.name}</span></td>
                   <td><span className="admin__sub">{workshop?.name ?? '—'}</span></td>
-                  <td><span className="opt-mono admin__sub">{s.deviceToken}</span></td>
                   <td><span className="admin__sub">{s.lastSeenAt ? formatDateTime(s.lastSeenAt) : 'Never'}</span></td>
                   <td>
                     {archived ? (
@@ -178,6 +179,12 @@ export function ScreensPage() {
                         </button>
                       ) : (
                         <>
+                          <button
+                            className="admin__link-btn admin__link-btn--sky"
+                            onClick={() => setPairing(s)}
+                          >
+                            Pair kiosk
+                          </button>
                           <button
                             className="admin__link-btn admin__link-btn--sky"
                             onClick={() => setEditing(s)}
@@ -234,7 +241,90 @@ export function ScreensPage() {
           onCancel={() => setPendingArchive(null)}
         />
       )}
+
+      {pairing && <PairingModal screen={pairing} onClose={() => setPairing(null)} />}
     </div>
+  );
+}
+
+// ── Pairing ──────────────────────────────────────────────────────────────────
+
+function PairingModal({ screen, onClose }: { screen: Screen; onClose: () => void }) {
+  const [code, setCode] = useState<string | null>(null);
+  const [expiresAt, setExpiresAt] = useState<string | null>(null);
+  const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
+  const [error, setError] = useState('');
+  const [remaining, setRemaining] = useState(0);
+  const generation = useRef(0);
+
+  async function generate() {
+    const gen = ++generation.current;
+    setError('');
+    setCode(null);
+    setQrDataUrl(null);
+    try {
+      const pairing = await requestScreenPairingCode(screen.id);
+      if (gen !== generation.current) return;
+      setCode(pairing.code);
+      setExpiresAt(pairing.expiresAt);
+      const dataUrl = await QRCode.toDataURL(pairing.code, { width: 220, margin: 1 });
+      if (gen !== generation.current) return;
+      setQrDataUrl(dataUrl);
+    } catch (e) {
+      if (gen === generation.current) {
+        setError(e instanceof Error ? e.message : 'Could not generate a pairing code.');
+      }
+    }
+  }
+
+  useEffect(() => {
+    generate();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [screen.id]);
+
+  useEffect(() => {
+    if (!expiresAt) return;
+    const tick = () => setRemaining(Math.max(0, Math.round((new Date(expiresAt).getTime() - Date.now()) / 1000)));
+    tick();
+    const id = setInterval(tick, 1000);
+    return () => clearInterval(id);
+  }, [expiresAt]);
+
+  const expired = expiresAt !== null && remaining <= 0;
+  const minutes = String(Math.floor(remaining / 60)).padStart(2, '0');
+  const seconds = String(remaining % 60).padStart(2, '0');
+
+  return (
+    <Modal
+      title={`Pair ${screen.name}`}
+      description="Scan this with the kiosk's camera, or type the code into it manually. The code expires soon and can only be used once."
+      onClose={onClose}
+    >
+      {error ? (
+        <div className="admin__form-error">{error}</div>
+      ) : (
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 }}>
+          {qrDataUrl && !expired ? (
+            <img src={qrDataUrl} alt={`Pairing QR code for ${screen.name}`} width={220} height={220} />
+          ) : (
+            <div style={{ width: 220, height: 220 }} className="admin__empty" />
+          )}
+          <div className="opt-mono admin__strong" style={{ fontSize: '1.4rem', letterSpacing: '0.15em' }}>
+            {code ?? '········'}
+          </div>
+          <div className="admin__sub">
+            {expired ? 'This code has expired.' : code ? `Expires in ${minutes}:${seconds}` : 'Generating…'}
+          </div>
+        </div>
+      )}
+
+      <div className="admin__modal-actions">
+        <Button variant="ghost" fullWidth onClick={onClose}>Close</Button>
+        <Button variant="primary" fullWidth onClick={generate}>
+          Generate new code
+        </Button>
+      </div>
+    </Modal>
   );
 }
 
@@ -306,13 +396,6 @@ function ScreenModal({
           <option key={w.id} value={w.id}>{w.name}</option>
         ))}
       </SelectField>
-
-      {editing && screen ? (
-        <div className="admin__field">
-          <label className="admin__field-label">Device token</label>
-          <div className="opt-mono admin__sub">{screen.deviceToken}</div>
-        </div>
-      ) : null}
 
       {error ? <div className="admin__form-error">{error}</div> : null}
 

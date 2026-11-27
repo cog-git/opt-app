@@ -505,6 +505,143 @@ export async function restoreScreen(id: string): Promise<ApiScreen> {
   return (await request<{ screen: ApiScreen }>('POST', `/screens/${id}/restore`)).screen;
 }
 
+export interface ScreenPairingCode {
+  code: string;
+  expiresAt: string;
+}
+
+/** Mints a fresh short-lived pairing code for a screen; invalidates any code issued earlier. */
+export async function requestScreenPairingCode(id: string): Promise<ScreenPairingCode> {
+  return request<ScreenPairingCode>('POST', `/screens/${id}/pairing-code`);
+}
+
+// ── Kiosk device session ─────────────────────────────────────────────────────
+//
+// A kiosk pairs itself once with a screen's device_token and keeps that
+// session indefinitely — this is a separate credential from the human admin
+// `session` above, since an unattended kiosk and a signed-in admin previewing
+// it from the same browser are two different identities that may coexist.
+// `kioskRequest` prefers the device session but falls back to the human one,
+// matching the backend's authenticateKiosk (which accepts either).
+
+const KIOSK_SESSION_KEY = 'opt.kiosk.session';
+
+export interface KioskSession {
+  token: string;
+  tenant: { id: string; org: string; subdomain: string; tier: TenantTier };
+  screen: { id: string; name: string; workshopId: string | null };
+}
+
+let kioskSession: KioskSession | null = readStoredKioskSession();
+
+function readStoredKioskSession(): KioskSession | null {
+  try {
+    const raw = localStorage.getItem(KIOSK_SESSION_KEY);
+    return raw ? (JSON.parse(raw) as KioskSession) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function getKioskSession(): KioskSession | null {
+  return kioskSession;
+}
+
+export function clearKioskSession(): void {
+  kioskSession = null;
+  localStorage.removeItem(KIOSK_SESSION_KEY);
+}
+
+/** Pairs this browser with an org's kiosk by exchanging a screen's device token for a long-lived device session. */
+export async function kioskLogin(deviceToken: string): Promise<KioskSession> {
+  const data = await request<{ token: string; tenant: KioskSession['tenant']; screen: KioskSession['screen'] }>(
+    'POST',
+    '/kiosk/login',
+    { deviceToken },
+  );
+  const next: KioskSession = { token: data.token, tenant: data.tenant, screen: data.screen };
+  kioskSession = next;
+  localStorage.setItem(KIOSK_SESSION_KEY, JSON.stringify(next));
+  return next;
+}
+
+/** Pairs this browser via a short-lived pairing code (QR scan or manual entry) instead of a device token. */
+export async function kioskPair(code: string): Promise<KioskSession> {
+  const data = await request<{ token: string; tenant: KioskSession['tenant']; screen: KioskSession['screen'] }>(
+    'POST',
+    '/kiosk/pair',
+    { code },
+  );
+  const next: KioskSession = { token: data.token, tenant: data.tenant, screen: data.screen };
+  kioskSession = next;
+  localStorage.setItem(KIOSK_SESSION_KEY, JSON.stringify(next));
+  return next;
+}
+
+async function kioskRequest<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const token = kioskSession?.token ?? session?.token;
+  const headers: Record<string, string> = { Accept: 'application/json' };
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  if (token) headers.Authorization = `Bearer ${token}`;
+
+  const res = await fetch(`${BASE_URL}${path}`, {
+    method,
+    headers,
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+
+  if (res.status === 401) {
+    // Invalid/expired device pairing (or, in preview mode, an expired human
+    // token) — clear only the kiosk pairing, never the human admin session.
+    clearKioskSession();
+    throw new ApiError(401, 'Kiosk session expired or device not paired.');
+  }
+
+  const text = await res.text();
+  const data = text ? JSON.parse(text) : {};
+  if (!res.ok) {
+    throw new ApiError(res.status, (data as { error?: string }).error ?? res.statusText);
+  }
+  return data as T;
+}
+
+export interface KioskStaff {
+  id: string;
+  displayName: string;
+  role: ApiUserRole;
+}
+
+/** The org's real staff list, for enrolment/clock-in pickers — never a free-typed name. */
+export async function listKioskStaff(): Promise<KioskStaff[]> {
+  return (await kioskRequest<{ staff: KioskStaff[] }>('GET', '/kiosk/staff')).staff;
+}
+
+export interface KioskFaceTemplate {
+  userId: string;
+  displayName: string;
+  algo: string;
+  descriptors: number[][];
+}
+
+/** Decrypted face templates for this tenant, to cache locally and match against entirely offline. */
+export async function listKioskFaceTemplates(): Promise<KioskFaceTemplate[]> {
+  return (await kioskRequest<{ templates: KioskFaceTemplate[] }>('GET', '/kiosk/face-templates')).templates;
+}
+
+/** Enrols (or re-enrols) a real staff member's face. Requires connectivity — the template is encrypted server-side. */
+export async function enrolFaceTemplate(
+  userId: string,
+  descriptors: number[][],
+  consentText: string,
+): Promise<void> {
+  await kioskRequest('POST', '/kiosk/face-templates', { userId, descriptors, consentText });
+}
+
+/** Right-to-erasure: removes a staff member's enrolled face. Requires connectivity. */
+export async function eraseFaceTemplate(userId: string): Promise<void> {
+  await kioskRequest('DELETE', `/kiosk/face-templates/${encodeURIComponent(userId)}`);
+}
+
 // ── Schedules (current tenant) ───────────────────────────────────────────────
 
 export async function listSchedules(includeArchived = false): Promise<ApiSchedule[]> {
@@ -604,7 +741,7 @@ export interface KioskOnFloorStaff {
   jobId: string | null;
 }
 
-/** Everyone currently clocked in for the signed-in session's tenant only. */
+/** Everyone currently clocked in for this tenant only. */
 export async function getKioskOnFloor(): Promise<KioskOnFloorStaff[]> {
   return (await request<{ staff: KioskOnFloorStaff[] }>('GET', '/kiosk/on-floor')).staff;
 }

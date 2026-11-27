@@ -4,7 +4,7 @@ import { Logo, Tile } from '@opt/ui';
 import { ClockIcon, ListIcon } from '../icons';
 import { getUsers, isClockOnly } from '../kiosk/store';
 import { SyncBadge } from '../kiosk/SyncBadge';
-import { getSession, getKioskOnFloor, listWorkshops, type KioskOnFloorStaff } from '../api';
+import { getSession, getKioskSession, getKioskOnFloor, listWorkshops, type KioskOnFloorStaff } from '../api';
 import './kiosk.css';
 
 /** Display shape the "on the floor now" strip renders, whichever source fed it. */
@@ -47,6 +47,8 @@ export function KioskPage() {
   const [{ date, time }, setClock] = useState(liveTime);
   const [users, setUsers] = useState(() => getUsers());
   const session = getSession();
+  const kioskSession = getKioskSession();
+  const orgName = session?.tenant.org ?? kioskSession?.tenant.org ?? 'Acme Farm Group';
   const [workshopName, setWorkshopName] = useState('Workshop');
   // null until the first successful fetch — while null we fall back to the
   // local offline-first store so an unpaired/offline kiosk still shows something.
@@ -115,13 +117,18 @@ export function KioskPage() {
         <Logo color="var(--flora-deep)" height={32} />
         <div className="kiosk__ws">
           <b>{workshopName}</b>
-          <span>{session?.tenant.org ?? 'Acme Farm Group'}</span>
+          <span>{orgName}</span>
         </div>
         <div className="kiosk__topright">
           <div className="kiosk__clock">
             <small>{date}</small>
             <span className="opt-mono">{time}</span>
           </div>
+          {!session && !kioskSession && (
+            <button className="kiosk__exit" onClick={() => navigate('/kiosk/pair')}>
+              Pair this device
+            </button>
+          )}
           <button className="kiosk__exit" onClick={() => navigate('/admin')}>
             Admin console
           </button>

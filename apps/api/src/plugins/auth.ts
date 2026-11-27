@@ -1,10 +1,19 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import fp from 'fastify-plugin';
-import type { UserRole } from '../types.js';
+import type { DeviceClaims, JwtClaims, UserRole } from '../types.js';
 import { getUser } from '../repos/users.js';
 import { getTenant } from '../repos/tenants.js';
+import { getScreen } from '../repos/screens.js';
 
 declare module 'fastify' {
+  interface FastifyRequest {
+    /**
+     * Populated by authenticateKiosk: the tenant a kiosk route is scoped to,
+     * and (for a device session) which screen. Device sessions have no human
+     * subject, so kiosk routes read this instead of req.user.
+     */
+    kioskAuth: { tenantId: string; isDevice: boolean; screenId?: string };
+  }
   interface FastifyInstance {
     /**
      * preHandler: verifies the bearer JWT, then re-checks that the subject is a
@@ -13,6 +22,14 @@ declare module 'fastify' {
      * employee's outstanding token stops working immediately.
      */
     authenticate: (req: FastifyRequest, reply: FastifyReply) => Promise<void>;
+    /**
+     * preHandler for kiosk-operational routes (staff list, face templates):
+     * accepts EITHER a device JWT (issued by /kiosk/login from a screen's
+     * device_token — the normal unattended-kiosk case) OR a signed-in human's
+     * JWT (so the admin console's "Open kiosk" preview still works without
+     * pairing a device). Populates req.kioskAuth either way.
+     */
+    authenticateKiosk: (req: FastifyRequest, reply: FastifyReply) => Promise<void>;
   }
 }
 
@@ -49,6 +66,42 @@ export const authPlugin = fp(async function authPlugin(app: FastifyInstance) {
       return reply.code(401).send({ error: 'unauthorized' });
     }
   });
+
+  app.decorate('authenticateKiosk', async function authenticateKiosk(req: FastifyRequest, reply: FastifyReply) {
+    try {
+      await req.jwtVerify();
+    } catch {
+      return reply.code(401).send({ error: 'unauthorized' });
+    }
+
+    // req.user is statically typed as JwtClaims (the one global @fastify/jwt
+    // payload shape), but at runtime this token may carry either shape —
+    // /kiosk/login signs DeviceClaims. Narrow by the discriminant.
+    const claims = req.user as unknown as JwtClaims | DeviceClaims;
+
+    if (isDeviceClaims(claims)) {
+      const screen = await getScreen(app.db, claims.tenantId, claims.screenId);
+      if (!screen || screen.archivedAt) {
+        return reply.code(401).send({ error: 'unauthorized' });
+      }
+      const tenant = await getTenant(app.db, claims.tenantId);
+      if (!tenant || tenant.status !== 'active') {
+        return reply.code(401).send({ error: 'unauthorized' });
+      }
+      req.kioskAuth = { tenantId: claims.tenantId, isDevice: true, screenId: claims.screenId };
+      return;
+    }
+
+    const user = await getUser(app.db, claims.tenantId, claims.sub);
+    if (!user || user.archivedAt) {
+      return reply.code(401).send({ error: 'unauthorized' });
+    }
+    const tenant = await getTenant(app.db, claims.tenantId);
+    if (!tenant || tenant.status !== 'active') {
+      return reply.code(401).send({ error: 'unauthorized' });
+    }
+    req.kioskAuth = { tenantId: claims.tenantId, isDevice: false };
+  });
 });
 
 /**
@@ -70,6 +123,10 @@ export function requireRole(...roles: UserRole[]) {
  * cross-tenant Organisations endpoints so one customer can never see or create
  * another customer's organisation.
  */
+function isDeviceClaims(claims: JwtClaims | DeviceClaims): claims is DeviceClaims {
+  return (claims as DeviceClaims).kind === 'device';
+}
+
 export function requirePlatformAdmin() {
   return async function requirePlatformAdmin(req: FastifyRequest, reply: FastifyReply) {
     if (!req.user.isPlatformAdmin) {

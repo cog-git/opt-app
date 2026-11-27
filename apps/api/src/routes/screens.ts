@@ -1,3 +1,4 @@
+import { randomInt } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import { requireRole } from '../plugins/auth.js';
 import {
@@ -5,6 +6,7 @@ import {
   createScreen,
   listScreens,
   restoreScreen,
+  setScreenPairingCode,
   updateScreen,
 } from '../repos/screens.js';
 import { getWorkshop } from '../repos/workshops.js';
@@ -12,6 +14,20 @@ import { logActivity } from '../repos/activity.js';
 
 // Business configuration — admin and above only.
 const manage = ['owner', 'admin'] as const;
+
+// Excludes 0/O and 1/I/l so a kiosk operator can't mistype a character read
+// off a screen or a smudged printout.
+const PAIRING_CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+const PAIRING_CODE_LENGTH = 8;
+const PAIRING_CODE_TTL_MS = 10 * 60 * 1000;
+
+function generatePairingCode(): string {
+  let code = '';
+  for (let i = 0; i < PAIRING_CODE_LENGTH; i++) {
+    code += PAIRING_CODE_ALPHABET[randomInt(PAIRING_CODE_ALPHABET.length)];
+  }
+  return code;
+}
 
 interface CreateScreenBody {
   name?: string;
@@ -128,6 +144,30 @@ export async function screenRoutes(app: FastifyInstance) {
         entityId: screen.id,
       });
       return reply.send({ screen });
+    },
+  );
+
+  // Mints a short-lived, single-use code for /kiosk/pair — the kiosk shows it
+  // as a QR (primary) and as plain text (manual-entry fallback). Re-running
+  // this invalidates any code issued earlier for the same screen.
+  app.post<{ Params: { id: string } }>(
+    '/screens/:id/pairing-code',
+    { preHandler: [app.authenticate, requireRole(...manage)] },
+    async (req, reply) => {
+      const code = generatePairingCode();
+      const expiresAt = new Date(Date.now() + PAIRING_CODE_TTL_MS).toISOString();
+      const pairing = await setScreenPairingCode(app.db, req.user.tenantId, req.params.id, code, expiresAt);
+      if (!pairing) return reply.code(404).send({ error: 'screen not found' });
+
+      await logActivity(app.db, {
+        tenantId: req.user.tenantId,
+        actorId: req.user.sub,
+        actorRole: req.user.role,
+        action: 'screen.pairingCode.issue',
+        entityType: 'screen',
+        entityId: req.params.id,
+      });
+      return reply.code(201).send(pairing);
     },
   );
 }

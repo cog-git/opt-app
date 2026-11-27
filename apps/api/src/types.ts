@@ -143,10 +143,38 @@ export interface ActivityEntry {
 /** User without the password hash — the only shape that leaves the API. */
 export type PublicUser = Omit<User, 'passwordHash'>;
 
-/** Claims carried in the signed JWT. */
+/** Claims carried in a human user's signed JWT. */
 export interface JwtClaims {
   sub: string; // user id
   tenantId: string;
   role: UserRole;
   isPlatformAdmin: boolean;
+}
+
+/**
+ * Claims carried in a kiosk device's signed JWT, issued via /kiosk/login in
+ * exchange for a screen's device_token. No human subject — the kiosk
+ * authenticates as its own tenant, not as a signed-in user.
+ */
+export interface DeviceClaims {
+  kind: 'device';
+  screenId: string;
+  tenantId: string;
+}
+
+/**
+ * A face enrolment record (migrations/002_safety_and_audit.sql). The raw
+ * embedding never appears here — it is encrypted at rest and only ever
+ * decrypted server-side to serve to an authenticated kiosk.
+ */
+export interface FaceTemplate {
+  id: string;
+  tenantId: string;
+  userId: string;
+  algo: string;
+  consentAt: string;
+  consentText: string;
+  archivedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
 }

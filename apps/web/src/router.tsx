@@ -8,6 +8,7 @@ import { KioskPage } from './pages/KioskPage';
 import { KioskConfirmPage } from './kiosk/KioskConfirmPage';
 import { KioskJobsPage } from './kiosk/KioskJobsPage';
 import { KioskManagerOverridePage } from './kiosk/KioskManagerOverridePage';
+import { KioskPairPage } from './kiosk/KioskPairPage';
 
 // The face pages pull in the on-device recognition runtime (~1.5MB). Load them
 // only when someone actually opens verify/enrol, keeping every other route light.
@@ -57,6 +58,7 @@ export const router = createBrowserRouter(
     { path: '/forgot-password', element: <ForgotPasswordPage /> },
     { path: '/reset-password', element: <ResetPasswordPage /> },
     { path: '/kiosk', element: <KioskPage /> },
+    { path: '/kiosk/pair', element: <KioskPairPage /> },
     { path: '/kiosk/verify', element: lazyFace(<KioskVerifyPage />) },
     { path: '/kiosk/enrol', element: lazyFace(<KioskEnrolPage />) },
     { path: '/kiosk/override', element: <KioskManagerOverridePage /> },

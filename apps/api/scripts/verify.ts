@@ -153,7 +153,64 @@ try {
 }
 check('activity_log is DB-enforced append-only', appendOnly);
 
-// 12. Tenant isolation — a second org cannot see the first org's jobs.
+// 12. Kiosk device auth: register a screen, exchange its device_token for a
+// kiosk session, then use that session (not a human token) to list staff,
+// enrol a face template, fetch it back decrypted, and erase it.
+const screenCreate = await app.inject({
+  method: 'POST',
+  url: '/screens',
+  headers: auth,
+  payload: { name: 'Floor kiosk 1' },
+});
+check('create screen (201)', screenCreate.statusCode === 201, screenCreate.payload);
+const deviceToken = json(screenCreate).screen?.deviceToken as string;
+check('screen has a device token', typeof deviceToken === 'string' && deviceToken.startsWith('scr_'));
+
+const kioskLoginBad = await app.inject({
+  method: 'POST',
+  url: '/kiosk/login',
+  payload: { deviceToken: 'scr_not_a_real_token' },
+});
+check('kiosk login rejects unknown device token (401)', kioskLoginBad.statusCode === 401, kioskLoginBad.statusCode);
+
+const kioskLogin = await app.inject({ method: 'POST', url: '/kiosk/login', payload: { deviceToken } });
+check('kiosk login succeeds (200)', kioskLogin.statusCode === 200, kioskLogin.payload);
+const kioskAuth = { authorization: `Bearer ${json(kioskLogin).token}` };
+
+const kioskStaff = await app.inject({ method: 'GET', url: '/kiosk/staff', headers: kioskAuth });
+check('kiosk staff list (200)', kioskStaff.statusCode === 200, kioskStaff.payload);
+check(
+  'kiosk staff list includes the staff user',
+  json(kioskStaff).staff?.some((s: { id: string }) => s.id === staffId),
+  json(kioskStaff).staff,
+);
+
+const descriptor = Array.from({ length: 128 }, (_, i) => i / 128);
+const enrol = await app.inject({
+  method: 'POST',
+  url: '/kiosk/face-templates',
+  headers: kioskAuth,
+  payload: { userId: staffId, descriptors: [descriptor], consentText: 'I consent to face-based clock-in.' },
+});
+check('kiosk face enrol (201)', enrol.statusCode === 201, enrol.payload);
+
+const templates = await app.inject({ method: 'GET', url: '/kiosk/face-templates', headers: kioskAuth });
+const liveTemplate = json(templates).templates?.find((t: { userId: string }) => t.userId === staffId);
+check('enrolled template round-trips decrypted', JSON.stringify(liveTemplate?.descriptors?.[0]) === JSON.stringify(descriptor), liveTemplate);
+
+const erase = await app.inject({ method: 'DELETE', url: `/kiosk/face-templates/${staffId}`, headers: kioskAuth });
+check('kiosk face erase (200)', erase.statusCode === 200, erase.payload);
+const templatesAfterErase = await app.inject({ method: 'GET', url: '/kiosk/face-templates', headers: kioskAuth });
+check(
+  'erased template no longer listed',
+  !json(templatesAfterErase).templates?.some((t: { userId: string }) => t.userId === staffId),
+  json(templatesAfterErase).templates,
+);
+
+const kioskBusinessRoute = await app.inject({ method: 'GET', url: '/jobs', headers: kioskAuth });
+check('device session cannot hit human-only routes (401)', kioskBusinessRoute.statusCode === 401, kioskBusinessRoute.statusCode);
+
+// 13. Tenant isolation — a second org cannot see the first org's jobs.
 const other = await seedOther(db);
 const otherLogin = await app.inject({
   method: 'POST',

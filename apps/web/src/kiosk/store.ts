@@ -123,10 +123,12 @@ export async function loadTasks(): Promise<readonly MockJob[]> {
 /**
  * Clock-only mode: a `clockin`-tier tenant runs the kiosk as a simple clock
  * in/out terminal with no job picking. Production tenants get the full job flow.
- * Defaults to the full flow when there's no session (offline kiosk).
+ * Checks the device pairing first (the normal unattended-kiosk case), then an
+ * admin's preview session, then defaults to the full flow (offline kiosk).
  */
 export function isClockOnly(): boolean {
-  return api.getSession()?.tenant.tier === 'clockin';
+  const tier = api.getKioskSession()?.tenant.tier ?? api.getSession()?.tenant.tier;
+  return tier === 'clockin';
 }
 
 function findUser(id: string): MockUser | undefined {
