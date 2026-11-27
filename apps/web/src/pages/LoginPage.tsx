@@ -11,7 +11,6 @@ import './login.css';
  */
 export function LoginPage() {
   const navigate = useNavigate();
-  const [subdomain, setSubdomain] = useState('demo');
   const [email, setEmail] = useState('owner@demo.opt');
   const [password, setPassword] = useState('');
   const [remember, setRemember] = useState(true);
@@ -25,7 +24,7 @@ export function LoginPage() {
     setError('');
     setBusy(true);
     try {
-      await login(subdomain.trim(), email.trim(), password, remember);
+      await login(email.trim(), password, remember);
       navigate('/admin');
     } catch (err) {
       setError(
@@ -69,15 +68,6 @@ export function LoginPage() {
           <div className="login__lede">
             Welcome back. Enter your details to manage your workshop.
           </div>
-
-          <Field
-            label="Workshop subdomain"
-            type="text"
-            autoComplete="organization"
-            value={subdomain}
-            onChange={(e) => setSubdomain(e.target.value)}
-            icon={<MailIcon />}
-          />
 
           <Field
             label="Email address"

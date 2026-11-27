@@ -1,12 +1,13 @@
 import { randomBytes } from 'node:crypto';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import type { JwtClaims } from '../types.js';
+import type { JwtClaims, User } from '../types.js';
 import { hashPassword, verifyPassword } from '../lib/password.js';
 import { findTenantBySubdomain, getTenant } from '../repos/tenants.js';
 import {
   acceptInvite,
   clearResetTokenAndSetPassword,
   findInviteByToken,
+  findLiveUsersByEmailAcrossTenants,
   findUserByEmail,
   findUserByResetToken,
   getUser,
@@ -29,7 +30,6 @@ declare module '@fastify/jwt' {
 }
 
 interface LoginBody {
-  subdomain: string;
   email: string;
   password: string;
   // "Keep me signed in": mint a long-lived token instead of the 12h default.
@@ -60,13 +60,13 @@ export async function authRoutes(app: FastifyInstance) {
   app.post(
     '/auth/login',
     async (req: FastifyRequest<{ Body: LoginBody }>, reply: FastifyReply) => {
-      const { subdomain, email, password, remember } = req.body ?? ({} as LoginBody);
-      if (!subdomain || !email || !password) {
-        return reply.code(400).send({ error: 'subdomain, email and password are required' });
+      const { email, password, remember } = req.body ?? ({} as LoginBody);
+      if (!email || !password) {
+        return reply.code(400).send({ error: 'email and password are required' });
       }
 
       const ip = req.ip;
-      const throttle = checkLogin(ip, subdomain, email);
+      const throttle = checkLogin(ip, email);
       if (throttle.limited) {
         return reply
           .code(429)
@@ -76,21 +76,30 @@ export async function authRoutes(app: FastifyInstance) {
 
       // Uniform 401 for every failure mode — never reveal which part was wrong.
       const invalid = () => {
-        recordFailure(ip, subdomain, email);
+        recordFailure(ip, email);
         return reply.code(401).send({ error: 'invalid credentials' });
       };
 
-      const tenant = await findTenantBySubdomain(app.db, subdomain);
+      // Email is only unique per-tenant, so the same address can belong to
+      // more than one org (see migrations/001_init.sql). With no subdomain
+      // to disambiguate, check every live candidate and sign in to whichever
+      // one the password actually matches.
+      const candidates = await findLiveUsersByEmailAcrossTenants(app.db, email);
+      let user: User | null = null;
+      for (const candidate of candidates) {
+        // No passwordHash means an invite that hasn't been accepted yet.
+        if (!candidate.passwordHash) continue;
+        if (await verifyPassword(password, candidate.passwordHash)) {
+          user = candidate;
+          break;
+        }
+      }
+      if (!user) return invalid();
+
+      const tenant = await getTenant(app.db, user.tenantId);
       if (!tenant || tenant.status !== 'active') return invalid();
 
-      const user = await findUserByEmail(app.db, tenant.id, email);
-      // No passwordHash means an invite that hasn't been accepted yet.
-      if (!user || !user.passwordHash) return invalid();
-
-      const ok = await verifyPassword(password, user.passwordHash);
-      if (!ok) return invalid();
-
-      recordSuccess(ip, subdomain, email);
+      recordSuccess(ip, email);
 
       const claims: JwtClaims = {
         sub: user.id,

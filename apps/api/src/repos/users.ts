@@ -16,6 +16,25 @@ export async function findUserByEmail(
   return rows[0] ? mapUser(rows[0]) : null;
 }
 
+/**
+ * Live users with this email across ALL active tenants, for login without a
+ * subdomain. Email is only unique per-tenant (see migrations/001_init.sql),
+ * so this can return more than one candidate — the caller disambiguates by
+ * checking the password against each.
+ */
+export async function findLiveUsersByEmailAcrossTenants(
+  db: Queryable,
+  email: string,
+): Promise<User[]> {
+  const { rows } = await db.query(
+    `SELECT u.* FROM users u
+       JOIN tenants t ON t.id = u.tenant_id
+      WHERE lower(u.email) = lower($1) AND u.archived_at IS NULL AND t.status = 'active'`,
+    [email],
+  );
+  return rows.map(mapUser);
+}
+
 export async function getUser(
   db: Queryable,
   tenantId: string,

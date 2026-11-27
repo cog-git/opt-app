@@ -1,8 +1,10 @@
 /**
  * In-memory login throttle — slows credential-stuffing / brute force without a
- * new dependency. Keyed by client IP + subdomain + email. Failures accumulate
- * within a rolling window; past the threshold the caller is locked out until the
- * window elapses. A successful login clears the counter.
+ * new dependency. Keyed by client IP plus whatever identity parts the caller
+ * supplies (e.g. just email for /auth/login, subdomain+email for
+ * /auth/forgot-password). Failures accumulate within a rolling window; past
+ * the threshold the caller is locked out until the window elapses. A
+ * successful login clears the counter.
  *
  * Single-process only (fine for one API node). A multi-node deployment should
  * move this to Redis, but the interface stays the same.
@@ -18,8 +20,8 @@ interface Bucket {
 
 const buckets = new Map<string, Bucket>();
 
-function keyFor(ip: string, subdomain: string, email: string): string {
-  return `${ip}|${subdomain.toLowerCase()}|${email.toLowerCase()}`;
+function keyFor(ip: string, identityParts: string[]): string {
+  return [ip, ...identityParts.map((p) => p.toLowerCase())].join('|');
 }
 
 export interface ThrottleState {
@@ -28,8 +30,8 @@ export interface ThrottleState {
 }
 
 /** Check (without mutating) whether this identity is currently locked out. */
-export function checkLogin(ip: string, subdomain: string, email: string): ThrottleState {
-  const b = buckets.get(keyFor(ip, subdomain, email));
+export function checkLogin(ip: string, ...identityParts: string[]): ThrottleState {
+  const b = buckets.get(keyFor(ip, identityParts));
   if (!b) return { limited: false, retryAfterSeconds: 0 };
   const age = Date.now() - b.firstAt;
   if (age > WINDOW_MS) return { limited: false, retryAfterSeconds: 0 };
@@ -40,8 +42,8 @@ export function checkLogin(ip: string, subdomain: string, email: string): Thrott
 }
 
 /** Record a failed attempt; starts a fresh window if the last one expired. */
-export function recordFailure(ip: string, subdomain: string, email: string): void {
-  const key = keyFor(ip, subdomain, email);
+export function recordFailure(ip: string, ...identityParts: string[]): void {
+  const key = keyFor(ip, identityParts);
   const b = buckets.get(key);
   const now = Date.now();
   if (!b || now - b.firstAt > WINDOW_MS) {
@@ -52,6 +54,6 @@ export function recordFailure(ip: string, subdomain: string, email: string): voi
 }
 
 /** Clear the counter after a successful login. */
-export function recordSuccess(ip: string, subdomain: string, email: string): void {
-  buckets.delete(keyFor(ip, subdomain, email));
+export function recordSuccess(ip: string, ...identityParts: string[]): void {
+  buckets.delete(keyFor(ip, identityParts));
 }

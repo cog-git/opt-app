@@ -241,7 +241,6 @@ async function request<T>(
 // ── Auth ─────────────────────────────────────────────────────────────────────
 
 export async function login(
-  subdomain: string,
   email: string,
   password: string,
   remember = true,
@@ -249,7 +248,7 @@ export async function login(
   const data = await request<{ token: string; user: ApiUser; tenant: ApiTenant }>(
     'POST',
     '/auth/login',
-    { subdomain, email, password, remember },
+    { email, password, remember },
   );
   const next: Session = { token: data.token, user: data.user, tenant: data.tenant };
   setSession(next, remember);

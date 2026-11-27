@@ -51,14 +51,14 @@ const json = (r: { payload: string }) => JSON.parse(r.payload);
 const bad = await app.inject({
   method: 'POST',
   url: '/auth/login',
-  payload: { subdomain: creds.subdomain, email: creds.ownerEmail, password: 'wrong' },
+  payload: { email: creds.ownerEmail, password: 'wrong' },
 });
 check('login rejects wrong password (401)', bad.statusCode === 401, bad.statusCode);
 
 const login = await app.inject({
   method: 'POST',
   url: '/auth/login',
-  payload: { subdomain: creds.subdomain, email: creds.ownerEmail, password: creds.ownerPassword },
+  payload: { email: creds.ownerEmail, password: creds.ownerPassword },
 });
 check('login succeeds (200)', login.statusCode === 200, login.statusCode);
 const token = json(login).token as string;
@@ -116,7 +116,7 @@ check('staff user has no email', !json(userCreate).user?.email, json(userCreate)
 const staffLogin = await app.inject({
   method: 'POST',
   url: '/auth/login',
-  payload: { subdomain: creds.subdomain, email: 'sarah@demo.opt', password: 'anything' },
+  payload: { email: 'sarah@demo.opt', password: 'anything' },
 });
 check('staff cannot log in (401)', staffLogin.statusCode === 401, staffLogin.statusCode);
 
@@ -215,7 +215,7 @@ const other = await seedOther(db);
 const otherLogin = await app.inject({
   method: 'POST',
   url: '/auth/login',
-  payload: { subdomain: other.subdomain, email: other.ownerEmail, password: other.ownerPassword },
+  payload: { email: other.ownerEmail, password: other.ownerPassword },
 });
 const otherAuth = { authorization: `Bearer ${json(otherLogin).token}` };
 const otherJobs = await app.inject({ method: 'GET', url: '/jobs', headers: otherAuth });
