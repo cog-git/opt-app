@@ -114,6 +114,7 @@ type NavItem = { to: string; label: string; icon: ReactNode; end?: boolean; pro?
 
 const NAV: NavItem[] = [
   { to: '/admin/dashboard', label: 'Dashboard', icon: <DashboardIcon /> },
+  { to: '/kiosk', label: 'Kiosks', icon: <KioskIcon /> },
   { to: '/admin/orgs', label: 'Organisations', icon: <OrgIcon />, platformAdmin: true },
   { to: '/admin/users', label: 'Users', icon: <UsersIcon />, roles: OFFICER_UP },
   { to: '/admin/clients', label: 'Clients', icon: <ClientsIcon />, pro: true },
@@ -177,15 +178,6 @@ export function AdminLayout() {
           </nav>
           <div className="admin__side-spacer" />
           <div className="admin__side-foot">
-            <Button
-              variant="ghost"
-              fullWidth
-              onClick={() => navigate('/kiosk')}
-              style={{ height: 46, justifyContent: 'flex-start', gap: 12 }}
-            >
-              <KioskIcon />
-              Open kiosk
-            </Button>
             <ChangePasswordControl />
             <Button
               variant="ghost"
