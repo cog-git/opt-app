@@ -595,6 +595,28 @@ export async function archiveTimeEntry(id: string): Promise<ApiTimeEntry> {
   return (await request<{ entry: ApiTimeEntry }>('DELETE', `/time-entries/${id}`)).entry;
 }
 
+// ── Kiosk on-floor / clock in/out (current tenant) ───────────────────────────
+
+export interface KioskOnFloorStaff {
+  userId: string;
+  displayName: string;
+  clockInAt: string;
+  jobId: string | null;
+}
+
+/** Everyone currently clocked in for the signed-in session's tenant only. */
+export async function getKioskOnFloor(): Promise<KioskOnFloorStaff[]> {
+  return (await request<{ staff: KioskOnFloorStaff[] }>('GET', '/kiosk/on-floor')).staff;
+}
+
+export async function kioskClockIn(userId: string): Promise<ApiTimeEntry> {
+  return (await request<{ entry: ApiTimeEntry }>('POST', '/kiosk/clock-in', { userId })).entry;
+}
+
+export async function kioskClockOut(userId: string): Promise<ApiTimeEntry> {
+  return (await request<{ entry: ApiTimeEntry }>('POST', '/kiosk/clock-out', { userId })).entry;
+}
+
 // ── Activity (current tenant) ────────────────────────────────────────────────
 
 export async function listActivity(): Promise<ApiActivityEntry[]> {

@@ -1,6 +1,97 @@
 import type { Queryable } from '../db.js';
-import type { TimeEntry } from '../types.js';
+import type { TimeEntry, UserRole } from '../types.js';
 import { mapTimeEntry } from './mappers.js';
+
+/** One currently-clocked-in staff member, for the kiosk "on the floor now" strip. */
+export interface OpenTimeEntry {
+  userId: string;
+  displayName: string;
+  role: UserRole;
+  clockInAt: string;
+  jobId: string | null;
+}
+
+/**
+ * Everyone with an open (clock_out IS NULL) time entry in a tenant right now,
+ * most recently clocked-in first. Joins to users for display name/role so the
+ * kiosk never has to make a second round trip. Scoped by tenant_id — this is
+ * the exact query idx_time_entries_open (migrations/001_init.sql) exists for.
+ */
+export async function listOpenTimeEntries(db: Queryable, tenantId: string): Promise<OpenTimeEntry[]> {
+  const { rows } = await db.query(
+    `SELECT t.user_id, u.display_name, u.role, t.clock_in, t.job_id
+       FROM time_entries t
+       JOIN users u ON u.id = t.user_id
+      WHERE t.tenant_id = $1
+        AND t.clock_out IS NULL
+        AND t.archived_at IS NULL
+      ORDER BY t.clock_in DESC`,
+    [tenantId],
+  );
+  return rows.map((r) => ({
+    userId: String(r.user_id),
+    displayName: String(r.display_name),
+    role: r.role as UserRole,
+    clockInAt: r.clock_in instanceof Date ? r.clock_in.toISOString() : String(r.clock_in),
+    jobId: r.job_id == null ? null : String(r.job_id),
+  }));
+}
+
+/** The open (clock_out IS NULL) entry for a user in a tenant, or null. */
+export async function getOpenTimeEntryForUser(
+  db: Queryable,
+  tenantId: string,
+  userId: string,
+): Promise<TimeEntry | null> {
+  const { rows } = await db.query(
+    `SELECT * FROM time_entries
+      WHERE tenant_id = $1 AND user_id = $2 AND clock_out IS NULL AND archived_at IS NULL
+      ORDER BY clock_in DESC
+      LIMIT 1`,
+    [tenantId, userId],
+  );
+  return rows[0] ? mapTimeEntry(rows[0]) : null;
+}
+
+export interface CreateKioskClockInInput {
+  userId: string;
+}
+
+/**
+ * Kiosk-originated clock-in: unlike createManualEntry, this is NOT a
+ * retrospective entry logged by an officer — it's the real-time event, so
+ * manual stays false and created_by stays null (the DB only requires
+ * created_by when manual = true, see chk_time_entries_manual_actor).
+ */
+export async function createKioskClockIn(
+  db: Queryable,
+  tenantId: string,
+  input: CreateKioskClockInInput,
+): Promise<TimeEntry> {
+  const { rows } = await db.query(
+    `INSERT INTO time_entries (tenant_id, user_id, clock_in, manual, created_by)
+     VALUES ($1, $2, now(), false, NULL)
+     RETURNING *`,
+    [tenantId, input.userId],
+  );
+  return mapTimeEntry(rows[0]);
+}
+
+/** Close out a user's open entry for this tenant by setting clock_out to now(). Null if none open. */
+export async function closeOpenTimeEntryForUser(
+  db: Queryable,
+  tenantId: string,
+  userId: string,
+): Promise<TimeEntry | null> {
+  const { rows } = await db.query(
+    `UPDATE time_entries
+        SET clock_out = now(), updated_at = now()
+      WHERE tenant_id = $1 AND user_id = $2 AND clock_out IS NULL AND archived_at IS NULL
+      RETURNING *`,
+    [tenantId, userId],
+  );
+  return rows[0] ? mapTimeEntry(rows[0]) : null;
+}
 
 /** Time entries in a tenant, most recent clock-in first. Archived rows hidden. */
 export async function listTimeEntries(

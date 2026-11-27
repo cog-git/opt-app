@@ -11,6 +11,7 @@ import { getUsers, clockIn, clockOut, isClockOnly } from './store';
 import { playClockInTone, playClockOutTone } from './tones';
 import { useIdleTimeout } from './useIdleTimeout';
 import type { MockUser } from './mockData';
+import { getSession, kioskClockIn, kioskClockOut } from '../api';
 
 function formatTime(iso: string): string {
   return new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
@@ -61,10 +62,20 @@ export function KioskConfirmPage() {
     if (user.clockedIn) {
       // Clock OUT
       await clockOut(user.id);
+      // Best-effort: persist the real, tenant-scoped time entry when there's a
+      // signed-in session. Swallow failures (offline, expired token) — the
+      // local store above already gave the kiosk UI its instant feedback, and
+      // the offline queue above is the source of truth for this device anyway.
+      if (getSession()) {
+        kioskClockOut(user.id).catch(() => {});
+      }
       playClockOutTone();
     } else {
       // Clock IN
       await clockIn(user.id);
+      if (getSession()) {
+        kioskClockIn(user.id).catch(() => {});
+      }
       playClockInTone();
     }
 

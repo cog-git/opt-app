@@ -24,6 +24,7 @@ import { scheduleRoutes } from './routes/schedules.js';
 import { taskRoutes } from './routes/tasks.js';
 import { timeRoutes } from './routes/time.js';
 import { activityRoutes } from './routes/activity.js';
+import { kioskRoutes } from './routes/kiosk.js';
 
 export interface BuildOptions {
   /** Inject a Queryable (PGlite) for tests; defaults to the pg pool. */
@@ -78,6 +79,7 @@ export async function buildServer(opts: BuildOptions = {}) {
   await app.register(taskRoutes);
   await app.register(timeRoutes);
   await app.register(activityRoutes);
+  await app.register(kioskRoutes);
 
   return { app, config };
 }
