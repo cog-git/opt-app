@@ -87,6 +87,50 @@
 .admin__nav-link svg {
   flex-shrink: 0;
 }
+.admin__nav-group-toggle {
+  width: 100%;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  font-family: inherit;
+}
+.admin__nav-group-chevron {
+  display: flex;
+  margin-left: auto;
+  transition: transform 150ms ease;
+}
+.admin__nav-group-chevron.is-open {
+  transform: rotate(180deg);
+}
+.admin__nav-sub {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-left: 32px;
+}
+.admin__nav-sublink {
+  display: block;
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  font-family: inherit;
+  padding: 9px 12px;
+  border-radius: 10px;
+  text-decoration: none;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+  transition: background 120ms ease;
+}
+.admin__nav-sublink:hover {
+  background: var(--porcelain);
+}
+.admin__nav-sublink.is-active {
+  background: var(--sky-soft);
+  color: var(--sky-deep);
+}
 .admin__side-spacer {
   flex: 1;
 }

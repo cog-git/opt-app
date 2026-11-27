@@ -1,11 +1,12 @@
 /**
- * Screens page — kiosk devices registered to a tenant. Each screen carries a
- * server-generated device token (never chosen by the operator) and can be tied
- * to a workshop. Archive/restore is soft; every action writes to the activity
- * log via the store.
+ * Kiosks page — reached from the sidebar's "Kiosks" group ("Add a kiosk" /
+ * "View kiosks"). Each kiosk device carries a server-generated device token
+ * (never chosen by the operator) and can be tied to a workshop. Archive/
+ * restore is soft; every action writes to the activity log via the store.
  */
 
 import { useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import QRCode from 'qrcode';
 import { Button } from '@opt/ui';
 import {
@@ -39,7 +40,8 @@ function formatDateTime(iso: string): string {
 export function ScreensPage() {
   const { version } = useOrgScope();
   const toast = useToast();
-  const [addOpen, setAddOpen] = useState(false);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [addOpen, setAddOpen] = useState(() => searchParams.get('new') === '1');
   const [editing, setEditing] = useState<Screen | null>(null);
   const [query, setQuery] = useState('');
   const [showArchived, setShowArchived] = useState(false);
@@ -63,6 +65,18 @@ export function ScreensPage() {
     };
   }, [version]);
 
+  // "Add a kiosk" in the sidebar links here with ?new=1 to open the register
+  // modal straight away, even if this page is already mounted.
+  useEffect(() => {
+    if (searchParams.get('new') === '1') {
+      setAddOpen(true);
+      setSearchParams((params) => {
+        params.delete('new');
+        return params;
+      }, { replace: true });
+    }
+  }, [searchParams, setSearchParams]);
+
   void tick;
   const all = getScreens();
   const q = query.trim().toLowerCase();
@@ -79,7 +93,7 @@ export function ScreensPage() {
       setPendingArchive(null);
       refresh();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Could not archive the screen.');
+      toast.error(e instanceof Error ? e.message : 'Could not archive the kiosk.');
     } finally {
       setArchiving(false);
     }
@@ -91,7 +105,7 @@ export function ScreensPage() {
       toast.success(`Restored ${s.name}.`);
       refresh();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Could not restore the screen.');
+      toast.error(e instanceof Error ? e.message : 'Could not restore the kiosk.');
     }
   }
 
@@ -99,11 +113,11 @@ export function ScreensPage() {
     <div>
       <div className="admin__page-head">
         <div>
-          <h1>Screens</h1>
+          <h1>Kiosks</h1>
         </div>
         <Button variant="primary" onClick={() => setAddOpen(true)} style={{ gap: 8 }}>
           <PlusIcon stroke="var(--ink)" />
-          Register screen
+          Add a kiosk
         </Button>
       </div>
 
@@ -113,8 +127,8 @@ export function ScreensPage() {
           type="search"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search screens"
-          aria-label="Search screens"
+          placeholder="Search kiosks"
+          aria-label="Search kiosks"
         />
         <label className="admin__toggle">
           <input
@@ -143,12 +157,12 @@ export function ScreensPage() {
                 <td colSpan={5}>
                   <div className="admin__empty">
                     {loading
-                      ? 'Loading screens…'
+                      ? 'Loading kiosks…'
                       : error
                         ? error
                         : q
-                          ? 'No screens match your search.'
-                          : 'No screens registered yet.'}
+                          ? 'No kiosks match your search.'
+                          : 'No kiosks set up yet.'}
                   </div>
                 </td>
               </tr>
@@ -213,7 +227,7 @@ export function ScreensPage() {
           onClose={() => setAddOpen(false)}
           onSaved={(name) => {
             setAddOpen(false);
-            toast.success(`Registered ${name}.`);
+            toast.success(`Added ${name}.`);
             refresh();
           }}
         />
@@ -233,7 +247,7 @@ export function ScreensPage() {
 
       {pendingArchive && (
         <ConfirmDialog
-          title="Archive screen?"
+          title="Archive kiosk?"
           message={`Archive ${pendingArchive.name}? It can be restored later.`}
           confirmLabel="Archive"
           busy={archiving}
@@ -350,7 +364,7 @@ function ScreenModal({
   async function handleSave() {
     const n = name.trim();
     if (!n) {
-      setError('Give the screen a name.');
+      setError('Give the kiosk a name.');
       return;
     }
     setSaving(true);
@@ -362,19 +376,19 @@ function ScreenModal({
       }
       onSaved(n);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not save the screen.');
+      setError(e instanceof Error ? e.message : 'Could not save the kiosk.');
       setSaving(false);
     }
   }
 
   return (
     <Modal
-      title={editing ? 'Edit screen' : 'Register screen'}
+      title={editing ? 'Edit kiosk' : 'Add a kiosk'}
       description="Name the kiosk device and optionally tie it to a workshop. The device token is generated automatically."
       onClose={onClose}
     >
       <div className="admin__field">
-        <label className="admin__field-label" htmlFor="screen-name">Screen name</label>
+        <label className="admin__field-label" htmlFor="screen-name">Kiosk name</label>
         <input
           id="screen-name"
           className="admin__input"
@@ -402,7 +416,7 @@ function ScreenModal({
       <div className="admin__modal-actions">
         <Button variant="ghost" fullWidth onClick={onClose} disabled={saving}>Cancel</Button>
         <Button variant="primary" fullWidth onClick={handleSave} disabled={saving}>
-          {saving ? 'Saving…' : editing ? 'Save changes' : 'Register screen'}
+          {saving ? 'Saving…' : editing ? 'Save changes' : 'Add kiosk'}
         </Button>
       </div>
     </Modal>

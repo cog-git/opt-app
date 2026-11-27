@@ -156,3 +156,11 @@ export function KioskIcon({ size = 20, stroke = 'currentColor' }: IconProps) {
     </svg>
   );
 }
+
+export function ChevronDownIcon({ size = 16, stroke = 'currentColor' }: IconProps) {
+  return (
+    <svg {...base(size, stroke)}>
+      <path d="M6 9l6 6 6-6" />
+    </svg>
+  );
+}

@@ -2,7 +2,7 @@
  * Device pairing — a one-time setup step that turns this browser into a
  * standing kiosk for a specific organisation, with no human staying logged
  * in. An admin mints a short-lived, single-use pairing code from the admin
- * console's Screens page, shown there as a QR code and as plain text. This
+ * console's Kiosks page, shown there as a QR code and as plain text. This
  * page scans that QR with the kiosk's own camera (primary path) or accepts
  * the code typed in by hand (fallback for kiosks with no camera access).
  * Either way it exchanges the code for a long-lived device session
@@ -142,7 +142,7 @@ export function KioskPairPage() {
             <p style={{ fontSize: 16, color: 'var(--muted)', fontWeight: 500 }}>
               {paired
                 ? `Already paired to ${paired.tenant.org}. Pairing again switches this device to a different organisation.`
-                : 'Generate a pairing code from the admin console (Screens page), then scan its QR code or type it in below.'}
+                : 'Generate a pairing code from the admin console (Kiosks page), then scan its QR code or type it in below.'}
             </p>
           </div>
 
