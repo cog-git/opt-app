@@ -11,7 +11,7 @@
 
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
-import { NavLink, Outlet, useLocation, useNavigate, Navigate } from 'react-router-dom';
+import { NavLink, Outlet, useNavigate, Navigate } from 'react-router-dom';
 import { Logo, Button } from '@opt/ui';
 import { getCurrentOrg } from './adminStore';
 import { changeOwnPassword, clearSession, getSession } from '../api';
@@ -31,7 +31,6 @@ import {
   TasksIcon,
   WorkshopIcon,
   KioskIcon,
-  ChevronDownIcon,
 } from './adminIcons';
 import './admin.css';
 
@@ -115,10 +114,15 @@ type NavItem = { to: string; label: string; icon: ReactNode; end?: boolean; pro?
 
 const DASHBOARD_NAV_ITEM: NavItem = { to: '/admin/dashboard', label: 'Dashboard', icon: <DashboardIcon /> };
 
-// The "Kiosks" entry isn't a plain link — it expands into "Add a kiosk" /
-// "View kiosks" / "Open kiosk" (see KiosksNavGroup) — so it's rendered
-// separately from this list rather than as a NavItem.
+// Where the "Kiosks" entry points — the kiosk fleet view. Carries the same
+// role gate (RequireRole(OFFICER_UP) in router.tsx). Not tier-gated — both
+// clock-in and production tenants manage their own kiosk fleet. The actions
+// that used to live in a "Kiosks" dropdown ("Add a kiosk", "Open kiosk") now
+// live as buttons on that page itself.
+const KIOSK_MANAGEMENT_PATH = '/admin/screens';
+
 const NAV: NavItem[] = [
+  { to: KIOSK_MANAGEMENT_PATH, label: 'Kiosks', icon: <KioskIcon />, roles: OFFICER_UP },
   { to: '/admin/orgs', label: 'Organisations', icon: <OrgIcon />, platformAdmin: true },
   { to: '/admin/users', label: 'Users', icon: <UsersIcon />, roles: OFFICER_UP },
   { to: '/admin/clients', label: 'Clients', icon: <ClientsIcon />, pro: true },
@@ -130,12 +134,6 @@ const NAV: NavItem[] = [
   { to: '/admin/manual-log', label: 'Manual log', icon: <ClipboardIcon />, roles: OFFICER_UP },
   { to: '/admin/activity', label: 'Activity log', icon: <ActivityIcon />, roles: ADMIN_UP },
 ];
-
-// Where the "Add a kiosk" / "View kiosks" sub-items point — same page that
-// used to be reached via the standalone "Screens" nav entry, carrying the
-// same role gate (RequireRole(OFFICER_UP) in router.tsx). Not tier-gated —
-// both clock-in and production tenants manage their own kiosk fleet.
-const KIOSK_MANAGEMENT_PATH = '/admin/screens';
 
 export function AdminLayout() {
   const navigate = useNavigate();
@@ -174,9 +172,6 @@ export function AdminLayout() {
               {DASHBOARD_NAV_ITEM.icon}
               {DASHBOARD_NAV_ITEM.label}
             </NavLink>
-            <KiosksNavGroup
-              canManageKiosks={hasAccess(session.user, { roles: OFFICER_UP })}
-            />
             {NAV.filter(
               (item) =>
                 (!item.pro || current.tier === 'production') &&
@@ -231,69 +226,6 @@ export function AdminLayout() {
       </div>
       </ToastProvider>
     </OrgContext.Provider>
-  );
-}
-
-/**
- * "Kiosks" sidebar entry. Not a plain link: it expands into three actions.
- * "Open kiosk" turns this device into a kiosk terminal and is available to
- * everyone; "Add a kiosk" / "View kiosks" manage the org's kiosk fleet and
- * are only offered to whoever can actually reach that page (officer/office
- * staff, admin or owner — same gate as the route itself in router.tsx).
- */
-function KiosksNavGroup({ canManageKiosks }: { canManageKiosks: boolean }) {
-  const navigate = useNavigate();
-  const location = useLocation();
-  const onKioskPath = location.pathname === '/kiosk' || location.pathname === KIOSK_MANAGEMENT_PATH;
-  const [open, setOpen] = useState(onKioskPath);
-
-  useEffect(() => {
-    if (onKioskPath) setOpen(true);
-  }, [onKioskPath]);
-
-  return (
-    <div className="admin__nav-group">
-      <button
-        type="button"
-        className={`admin__nav-link admin__nav-group-toggle${onKioskPath ? ' is-active' : ''}`}
-        onClick={() => setOpen((v) => !v)}
-        aria-expanded={open}
-      >
-        <KioskIcon />
-        Kiosks
-        <span className={`admin__nav-group-chevron${open ? ' is-open' : ''}`}>
-          <ChevronDownIcon size={16} />
-        </span>
-      </button>
-      {open && (
-        <div className="admin__nav-sub">
-          {canManageKiosks && (
-            <>
-              <button
-                type="button"
-                className="admin__nav-sublink"
-                onClick={() => navigate(`${KIOSK_MANAGEMENT_PATH}?new=1`)}
-              >
-                Add a kiosk
-              </button>
-              <NavLink
-                to={KIOSK_MANAGEMENT_PATH}
-                end
-                className={({ isActive }) => `admin__nav-sublink${isActive ? ' is-active' : ''}`}
-              >
-                View kiosks
-              </NavLink>
-            </>
-          )}
-          <NavLink
-            to="/kiosk"
-            className={({ isActive }) => `admin__nav-sublink${isActive ? ' is-active' : ''}`}
-          >
-            Open kiosk
-          </NavLink>
-        </div>
-      )}
-    </div>
   );
 }
 

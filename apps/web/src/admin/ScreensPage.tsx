@@ -1,12 +1,12 @@
 /**
- * Kiosks page — reached from the sidebar's "Kiosks" group ("Add a kiosk" /
- * "View kiosks"). Each kiosk device carries a server-generated device token
- * (never chosen by the operator) and can be tied to a workshop. Archive/
- * restore is soft; every action writes to the activity log via the store.
+ * Kiosks page — reached from the sidebar's "Kiosks" link. Each kiosk device
+ * carries a server-generated device token (never chosen by the operator) and
+ * can be tied to a workshop. Archive/restore is soft; every action writes to
+ * the activity log via the store.
  */
 
 import { useEffect, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import QRCode from 'qrcode';
 import { Button } from '@opt/ui';
 import {
@@ -39,6 +39,7 @@ function formatDateTime(iso: string): string {
 
 export function ScreensPage() {
   const { version } = useOrgScope();
+  const navigate = useNavigate();
   const toast = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
   const [addOpen, setAddOpen] = useState(() => searchParams.get('new') === '1');
@@ -115,10 +116,15 @@ export function ScreensPage() {
         <div>
           <h1>Kiosks</h1>
         </div>
-        <Button variant="primary" onClick={() => setAddOpen(true)} style={{ gap: 8 }}>
-          <PlusIcon stroke="var(--ink)" />
-          Add a kiosk
-        </Button>
+        <div style={{ display: 'flex', gap: 10 }}>
+          <Button variant="ghost" onClick={() => navigate('/kiosk')}>
+            Open kiosk on this device
+          </Button>
+          <Button variant="primary" onClick={() => setAddOpen(true)} style={{ gap: 8 }}>
+            <PlusIcon stroke="var(--ink)" />
+            Add a kiosk
+          </Button>
+        </div>
       </div>
 
       <div className="admin__toolbar">
