@@ -1,11 +1,12 @@
 /**
- * Manual log — retrospective time entry.
+ * Manual log — retrospective clock in/out entry.
  *
- * Pick a staff member, a date, time-on and time-off (24h HH:MM), and a job
- * (with "Other" as the last option). On save, addManualTimeEntry writes a
- * manual:true entry (and logs to activity). Recent manual entries are listed
- * below, each badged "Manually logged" so it's obvious in the record — this
- * mirrors the report requirement that manual entries are flagged.
+ * Pick a staff member, a date, time-on and time-off (24h HH:MM). On save,
+ * addManualTimeEntry writes a manual:true entry (and logs to activity).
+ * Recent manual entries are listed below, each badged "Manually logged" so
+ * it's obvious in the record — this mirrors the report requirement that
+ * manual entries are flagged. This page is purely for correcting someone's
+ * clock in/out time — logging time against a job happens elsewhere.
  *
  * Validation: time-off must be after time-on.
  */
@@ -14,26 +15,18 @@ import { useEffect, useMemo, useState } from 'react';
 import { Button } from '@opt/ui';
 import {
   getUsers,
-  getJobs,
-  getWorkshops,
   getUserById,
-  getJobById,
-  getWorkshopById,
   getManualTimeEntries,
   addManualTimeEntry,
   updateTimeEntry,
   archiveTimeEntry,
   loadUsers,
-  loadJobs,
-  loadWorkshops,
   loadTimeEntries,
 } from './adminStore';
 import type { TimeEntry } from './adminStore';
 import { Badge, SelectField, LabelledInput, Modal, ConfirmDialog } from './components';
 import { useOrgScope } from './AdminLayout';
 import { useToast } from './toast';
-
-const OTHER = '__other__';
 
 function todayISODate(): string {
   const d = new Date();
@@ -89,7 +82,7 @@ export function ManualLogPage() {
   useEffect(() => {
     let active = true;
     setLoading(true);
-    Promise.all([loadUsers(), loadJobs(), loadWorkshops(), loadTimeEntries()])
+    Promise.all([loadUsers(), loadTimeEntries()])
       .then(() => active && (setLoadError(''), setLoading(false), refresh()))
       .catch((e) => active && (setLoadError(String(e.message ?? e)), setLoading(false)));
     return () => {
@@ -102,23 +95,11 @@ export function ManualLogPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [version, tick],
   );
-  const jobs = useMemo(
-    () => getJobs().filter((j) => j.archivedAt === null),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [version, tick],
-  );
-  const workshops = useMemo(
-    () => getWorkshops().filter((w) => w.archivedAt === null),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [version, tick],
-  );
 
   const [userId, setUserId] = useState('');
   const [date, setDate] = useState(todayISODate());
   const [timeOn, setTimeOn] = useState('08:00');
   const [timeOff, setTimeOff] = useState('16:30');
-  const [jobId, setJobId] = useState(OTHER);
-  const [workshopId, setWorkshopId] = useState('');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -139,8 +120,8 @@ export function ManualLogPage() {
     try {
       await addManualTimeEntry({
         userId,
-        jobId: jobId === OTHER ? null : jobId,
-        workshopId: workshopId || null,
+        jobId: null,
+        workshopId: null,
         clockIn,
         clockOut,
       });
@@ -216,32 +197,6 @@ export function ManualLogPage() {
           />
         </div>
 
-        <SelectField
-          id="ml-job"
-          label="Job"
-          value={jobId}
-          onChange={(e) => setJobId(e.target.value)}
-        >
-          {jobs.map((j) => (
-            <option key={j.id} value={j.id}>#{j.jobNumber} {j.title}</option>
-          ))}
-          <option value={OTHER}>Other</option>
-        </SelectField>
-
-        {workshops.length > 0 && (
-          <SelectField
-            id="ml-workshop"
-            label="Workshop"
-            value={workshopId}
-            onChange={(e) => setWorkshopId(e.target.value)}
-          >
-            <option value="">No workshop</option>
-            {workshops.map((w) => (
-              <option key={w.id} value={w.id}>{w.name}</option>
-            ))}
-          </SelectField>
-        )}
-
         {error ? <div className="admin__form-error">{error}</div> : null}
 
         <div style={{ marginTop: 26 }}>
@@ -259,8 +214,6 @@ export function ManualLogPage() {
               <th>Date</th>
               <th>On</th>
               <th>Off</th>
-              <th>Job</th>
-              <th>Workshop</th>
               <th>Flag</th>
               <th style={{ textAlign: 'right' }}>Actions</th>
             </tr>
@@ -268,7 +221,7 @@ export function ManualLogPage() {
           <tbody>
             {recent.length === 0 && (
               <tr>
-                <td colSpan={8}>
+                <td colSpan={6}>
                   <div className="admin__empty">
                     {loading ? 'Loading…' : loadError ? loadError : 'No manual entries logged yet.'}
                   </div>
@@ -277,20 +230,12 @@ export function ManualLogPage() {
             )}
             {recent.map((t) => {
               const person = getUserById(t.userId);
-              const job = t.jobId ? getJobById(t.jobId) : null;
-              const workshop = t.workshopId ? getWorkshopById(t.workshopId) : null;
               return (
                 <tr key={t.id}>
                   <td><span className="admin__strong">{person?.name ?? 'Unknown'}</span></td>
                   <td><span className="admin__sub">{formatDate(t.clockIn)}</span></td>
                   <td><span className="opt-mono">{formatTime(t.clockIn)}</span></td>
                   <td><span className="opt-mono">{t.clockOut ? formatTime(t.clockOut) : '-'}</span></td>
-                  <td>
-                    <span className="admin__sub">
-                      {job ? `#${job.jobNumber} ${job.title}` : 'Other'}
-                    </span>
-                  </td>
-                  <td><span className="admin__sub">{workshop?.name ?? '-'}</span></td>
                   <td><Badge tone="rose">Manually logged</Badge></td>
                   <td>
                     <div className="admin__actions">
@@ -350,15 +295,11 @@ function EditEntryModal({
   onClose: () => void;
   onSaved: () => void;
 }) {
-  const jobs = useMemo(() => getJobs().filter((j) => j.archivedAt === null), []);
-  const workshops = useMemo(() => getWorkshops().filter((w) => w.archivedAt === null), []);
   const [date, setDate] = useState(isoToDateInput(entry.clockIn));
   const [timeOn, setTimeOn] = useState(isoToTimeInput(entry.clockIn));
   const [timeOff, setTimeOff] = useState(
     entry.clockOut ? isoToTimeInput(entry.clockOut) : '',
   );
-  const [jobId, setJobId] = useState(entry.jobId ?? OTHER);
-  const [workshopId, setWorkshopId] = useState(entry.workshopId ?? '');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -377,8 +318,8 @@ function EditEntryModal({
     setSaving(true);
     try {
       await updateTimeEntry(entry.id, {
-        jobId: jobId === OTHER ? null : jobId,
-        workshopId: workshopId || null,
+        jobId: entry.jobId,
+        workshopId: entry.workshopId,
         clockIn,
         clockOut,
       });
@@ -418,31 +359,6 @@ function EditEntryModal({
           onChange={(e) => setTimeOff(e.target.value)}
         />
       </div>
-      <SelectField
-        id="edit-job"
-        label="Job"
-        value={jobId}
-        onChange={(e) => setJobId(e.target.value)}
-      >
-        {jobs.map((j) => (
-          <option key={j.id} value={j.id}>#{j.jobNumber} {j.title}</option>
-        ))}
-        <option value={OTHER}>Other</option>
-      </SelectField>
-
-      {workshops.length > 0 && (
-        <SelectField
-          id="edit-workshop"
-          label="Workshop"
-          value={workshopId}
-          onChange={(e) => setWorkshopId(e.target.value)}
-        >
-          <option value="">No workshop</option>
-          {workshops.map((w) => (
-            <option key={w.id} value={w.id}>{w.name}</option>
-          ))}
-        </SelectField>
-      )}
 
       {error ? <div className="admin__form-error">{error}</div> : null}
 
