@@ -1,8 +1,8 @@
 /**
  * Reports — hours worked, summarised by person, job and workshop for the current
  * organisation, over a selectable period and optional workshop/person filters.
- * Charts give an at-a-glance read; the tables and CSV export back it for payroll
- * or client billing. Read-only: reports never mutate data.
+ * Charts give an at-a-glance read, tables back it with the detail. Read-only:
+ * reports never mutate data.
  */
 
 import { useEffect, useMemo, useState } from 'react';
@@ -42,7 +42,7 @@ import {
 } from './adminStore';
 import type { ReportPeriod, TimeEntry, ReportSchedule, ReportRecurrence } from './adminStore';
 import { Badge, SelectField, LabelledInput, Modal, ConfirmDialog } from './components';
-import { DownloadIcon, PlusIcon } from './adminIcons';
+import { PlusIcon } from './adminIcons';
 import { useOrgScope } from './AdminLayout';
 import { useToast } from './toast';
 
@@ -86,21 +86,6 @@ function hoursBetween(clockIn: string, clockOut: string): number {
 
 function formatHours(h: number): string {
   return `${h.toFixed(1)}h`;
-}
-
-function formatDate(iso: string): string {
-  return new Date(iso).toLocaleDateString('en-GB', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-  });
-}
-
-function formatTime(iso: string): string {
-  return new Date(iso).toLocaleTimeString('en-GB', {
-    hour: '2-digit',
-    minute: '2-digit',
-  });
 }
 
 function formatDateTime(iso: string): string {
@@ -308,60 +293,12 @@ export function ReportsPage() {
   const workshopChart = byWorkshop.map((w) => ({ name: truncate(w.label), hours: round1(w.hours) }));
   const jobChart = byJob.map((j) => ({ name: truncate(j.label), hours: round1(j.hours) }));
 
-  function handleExport() {
-    const header = clockOnly
-      ? ['Shift date', 'Person', 'Role', 'Clock in', 'Clock out', 'Hours', 'Manual']
-      : ['Shift date', 'Person', 'Role', 'Job', 'Workshop', 'Clock in', 'Clock out', 'Hours', 'Manual'];
-    const rows = entries.map((t: TimeEntry) => {
-      const user = getUserById(t.userId);
-      const job = t.jobId ? getJobById(t.jobId) : null;
-      const workshop = workshopFor(t);
-      const jobCols = clockOnly
-        ? []
-        : [job ? `#${job.jobNumber} ${job.title}` : 'Other', workshop?.name ?? 'No workshop'];
-      return [
-        formatDate(t.clockIn),
-        user?.name ?? 'Unknown',
-        user ? roleLabel(user.role) : '',
-        ...jobCols,
-        formatTime(t.clockIn),
-        t.clockOut ? formatTime(t.clockOut) : '',
-        hoursBetween(t.clockIn, t.clockOut as string).toFixed(2),
-        t.manual ? 'yes' : 'no',
-      ];
-    });
-    const csv = [header, ...rows]
-      .map((r) => r.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(','))
-      .join('\r\n');
-
-    const org = getCurrentOrg();
-    const periodTag = period === 'custom' ? `${fromDate}_to_${toDate}` : period;
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `opt-hours-${org.subdomain}-${periodTag}.csv`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-  }
-
   return (
     <div>
       <div className="admin__page-head">
         <div>
           <h1>Reports</h1>
         </div>
-        <Button
-          variant="primary"
-          onClick={handleExport}
-          disabled={entries.length === 0}
-          style={{ gap: 8 }}
-        >
-          <DownloadIcon stroke="var(--ink)" />
-          Export CSV
-        </Button>
       </div>
 
       {/* Filter bar: period + workshop + person */}
