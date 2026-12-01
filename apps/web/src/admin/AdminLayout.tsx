@@ -238,8 +238,8 @@ export function AdminLayout() {
  * "Kiosks" sidebar entry. Not a plain link: it expands into three actions.
  * "Open kiosk" turns this device into a kiosk terminal and is available to
  * everyone; "Add a kiosk" / "View kiosks" manage the org's kiosk fleet and
- * are only offered to whoever can actually reach that page (officer/manager,
- * admin or owner — same gate as the route itself in router.tsx).
+ * are only offered to whoever can actually reach that page (officer/office
+ * staff, admin or owner — same gate as the route itself in router.tsx).
  */
 function KiosksNavGroup({ canManageKiosks }: { canManageKiosks: boolean }) {
   const navigate = useNavigate();

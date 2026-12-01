@@ -21,13 +21,13 @@ export type OrgTier = 'clockin' | 'production';
 export type OrgStatus = 'active' | 'paused' | 'locked';
 export type UserRole = 'owner' | 'admin' | 'officer' | 'staff';
 
-// Display labels for roles. The "officer" tier is shown to users as "Manager"
+// Display labels for roles. The "officer" tier is shown to users as "Office Staff"
 // and "staff" as "Kiosk Staff"; the stored role values stay 'officer'/'staff'
 // so the API and permissions are untouched.
 export const ROLE_LABEL: Record<UserRole, string> = {
   owner: 'Owner',
   admin: 'Admin',
-  officer: 'Manager',
+  officer: 'Office Staff',
   staff: 'Kiosk Staff',
 };
 
