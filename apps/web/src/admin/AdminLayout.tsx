@@ -133,8 +133,7 @@ const NAV: NavItem[] = [
 
 // Where the "Add a kiosk" / "View kiosks" sub-items point — same page that
 // used to be reached via the standalone "Screens" nav entry, carrying the
-// same role gate (RequireRole(ADMIN_UP) in router.tsx). Not tier-gated: kiosks
-// are the core feature for clock-in-only tenants too.
+// same tier + role gate (RequireProduction + RequireRole(ADMIN_UP) in router.tsx).
 const KIOSK_MANAGEMENT_PATH = '/admin/screens';
 
 export function AdminLayout() {
@@ -175,7 +174,9 @@ export function AdminLayout() {
               {DASHBOARD_NAV_ITEM.label}
             </NavLink>
             <KiosksNavGroup
-              canManageKiosks={hasAccess(session.user, { roles: ADMIN_UP })}
+              canManageKiosks={
+                current.tier === 'production' && hasAccess(session.user, { roles: ADMIN_UP })
+              }
             />
             {NAV.filter(
               (item) =>
@@ -238,8 +239,8 @@ export function AdminLayout() {
  * "Kiosks" sidebar entry. Not a plain link: it expands into three actions.
  * "Open kiosk" turns this device into a kiosk terminal and is available to
  * everyone; "Add a kiosk" / "View kiosks" manage the org's kiosk fleet and
- * are only offered to whoever can actually reach that page (admin/owner —
- * same gate as the route itself in router.tsx).
+ * are only offered to whoever can actually reach that page (production tier,
+ * admin/owner — same gate as the route itself in router.tsx).
  */
 function KiosksNavGroup({ canManageKiosks }: { canManageKiosks: boolean }) {
   const navigate = useNavigate();
