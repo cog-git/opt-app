@@ -75,7 +75,7 @@ export const router = createBrowserRouter(
         { path: 'clients', element: <RequireProduction><ClientsPage /></RequireProduction> },
         { path: 'jobs', element: <RequireProduction><JobsPage /></RequireProduction> },
         { path: 'workshops', element: <RequireProduction><RequireRole roles={ADMIN_UP}><WorkshopsPage /></RequireRole></RequireProduction> },
-        { path: 'screens', element: <RequireProduction><RequireRole roles={ADMIN_UP}><ScreensPage /></RequireRole></RequireProduction> },
+        { path: 'screens', element: <RequireRole roles={OFFICER_UP}><ScreensPage /></RequireRole> },
         { path: 'schedules', element: <RequireProduction><RequireRole roles={ADMIN_UP}><SchedulesPage /></RequireRole></RequireProduction> },
         { path: 'tasks', element: <RequireProduction><RequireRole roles={ADMIN_UP}><TasksPage /></RequireRole></RequireProduction> },
         { path: 'reports', element: <RequireRole roles={OFFICER_UP}><ReportsPage /></RequireRole> },
