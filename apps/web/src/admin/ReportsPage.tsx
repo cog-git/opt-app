@@ -34,11 +34,17 @@ import {
   loadWorkshops,
   loadTimeEntries,
   roleLabel,
+  getReportSchedules,
+  loadReportSchedules,
+  addReportSchedule,
+  updateReportSchedule,
+  archiveReportSchedule,
 } from './adminStore';
-import type { ReportPeriod, TimeEntry } from './adminStore';
-import { Badge, SelectField, LabelledInput } from './components';
-import { DownloadIcon } from './adminIcons';
+import type { ReportPeriod, TimeEntry, ReportSchedule, ReportRecurrence } from './adminStore';
+import { Badge, SelectField, LabelledInput, Modal, ConfirmDialog } from './components';
+import { DownloadIcon, PlusIcon } from './adminIcons';
 import { useOrgScope } from './AdminLayout';
+import { useToast } from './toast';
 
 /** Report period, plus a "custom" mode driven by explicit from/to dates. */
 type Period = ReportPeriod | 'custom';
@@ -97,6 +103,23 @@ function formatTime(iso: string): string {
   });
 }
 
+function formatDateTime(iso: string): string {
+  return new Date(iso).toLocaleString('en-GB', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+const RECURRENCE_LABELS: Record<ReportRecurrence, string> = {
+  once: 'One-off',
+  weekly: 'Weekly',
+  fortnightly: 'Fortnightly',
+  monthly: 'Monthly',
+};
+
 interface PersonRow {
   userId: string;
   name: string;
@@ -138,6 +161,7 @@ function workshopFor(t: TimeEntry): { id: string; name: string } | null {
 
 export function ReportsPage() {
   const { version } = useOrgScope();
+  const toast = useToast();
   const [period, setPeriod] = useState<Period>('week');
   const [fromDate, setFromDate] = useState(() => daysAgoDateInput(7));
   const [toDate, setToDate] = useState(() => daysAgoDateInput(0));
@@ -145,9 +169,16 @@ export function ReportsPage() {
   const [userFilter, setUserFilter] = useState('all');
   const [tick, setTick] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [scheduleTick, setScheduleTick] = useState(0);
+  const [addScheduleOpen, setAddScheduleOpen] = useState(false);
+  const [editingSchedule, setEditingSchedule] = useState<ReportSchedule | null>(null);
+  const [pendingArchiveSchedule, setPendingArchiveSchedule] = useState<ReportSchedule | null>(null);
+  const [archivingSchedule, setArchivingSchedule] = useState(false);
 
   // Clock-in-only tenants have no jobs/workshops, so hide those cuts and just
-  // report employee hours by name over the chosen range.
+  // report employee hours by name over the chosen range. Scheduled Excel
+  // reports are a clock-in-tier feature (per Ryan's request), so the same
+  // flag also gates that section below.
   const clockOnly = getCurrentOrg().tier === 'clockin';
 
   useEffect(() => {
@@ -161,7 +192,45 @@ export function ReportsPage() {
     };
   }, [version]);
 
+  useEffect(() => {
+    if (!clockOnly) return;
+    let active = true;
+    loadReportSchedules()
+      .then(() => active && setScheduleTick((n) => n + 1))
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [version, clockOnly]);
+
   void tick;
+  void scheduleTick;
+
+  const reportSchedules = getReportSchedules().filter((s) => s.archivedAt === null);
+
+  async function confirmArchiveSchedule() {
+    if (!pendingArchiveSchedule) return;
+    setArchivingSchedule(true);
+    try {
+      await archiveReportSchedule(pendingArchiveSchedule.id);
+      toast.success('Scheduled report removed.');
+      setPendingArchiveSchedule(null);
+      setScheduleTick((n) => n + 1);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Could not remove the scheduled report.');
+    } finally {
+      setArchivingSchedule(false);
+    }
+  }
+
+  async function handleToggleScheduleActive(s: ReportSchedule) {
+    try {
+      await updateReportSchedule(s.id, { active: !s.active });
+      setScheduleTick((n) => n + 1);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Could not update the scheduled report.');
+    }
+  }
 
   const workshopOptions = getWorkshops().filter((w) => w.archivedAt === null);
   const userOptions = getUsers();
@@ -578,6 +647,298 @@ export function ReportsPage() {
         </div>
         </>
       )}
+
+      {clockOnly && (
+        <div className="admin__card" style={{ marginTop: 24 }}>
+          <div className="admin__page-head" style={{ marginBottom: 12 }}>
+            <div className="admin__card-title">Scheduled reports</div>
+            <Button variant="primary" onClick={() => setAddScheduleOpen(true)} style={{ gap: 8 }}>
+              <PlusIcon stroke="var(--ink)" />
+              New schedule
+            </Button>
+          </div>
+          <p className="admin__sub" style={{ marginTop: -4, marginBottom: 12 }}>
+            Automatically email an Excel timesheet — one sheet per person who clocked in — on a
+            one-off date or a recurring schedule.
+          </p>
+          <table className="admin__table">
+            <thead>
+              <tr>
+                <th>Recurrence</th>
+                <th>Covers</th>
+                <th>Next run</th>
+                <th>Recipients</th>
+                <th>Status</th>
+                <th style={{ textAlign: 'right' }}>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {reportSchedules.length === 0 && (
+                <tr>
+                  <td colSpan={6}>
+                    <div className="admin__empty">No scheduled reports yet.</div>
+                  </td>
+                </tr>
+              )}
+              {reportSchedules.map((s) => (
+                <tr key={s.id}>
+                  <td><span className="admin__strong">{RECURRENCE_LABELS[s.recurrence]}</span></td>
+                  <td><span className="admin__sub">Last {s.lookbackDays} day{s.lookbackDays === 1 ? '' : 's'}</span></td>
+                  <td><span className="admin__sub">{formatDateTime(s.nextRunAt)}</span></td>
+                  <td><span className="admin__sub">{s.recipientEmails.join(', ')}</span></td>
+                  <td>
+                    {s.active ? <Badge tone="flora">Active</Badge> : <Badge tone="grey">Paused</Badge>}
+                  </td>
+                  <td>
+                    <div className="admin__actions">
+                      <button
+                        className="admin__link-btn admin__link-btn--sky"
+                        onClick={() => handleToggleScheduleActive(s)}
+                      >
+                        {s.active ? 'Pause' : 'Resume'}
+                      </button>
+                      <button
+                        className="admin__link-btn admin__link-btn--sky"
+                        onClick={() => setEditingSchedule(s)}
+                      >
+                        Edit
+                      </button>
+                      <button
+                        className="admin__link-btn admin__link-btn--rose"
+                        onClick={() => setPendingArchiveSchedule(s)}
+                      >
+                        Delete
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {addScheduleOpen && (
+        <ReportScheduleModal
+          onClose={() => setAddScheduleOpen(false)}
+          onSaved={() => {
+            setAddScheduleOpen(false);
+            toast.success('Scheduled report created.');
+            setScheduleTick((n) => n + 1);
+          }}
+        />
+      )}
+
+      {editingSchedule && (
+        <ReportScheduleModal
+          schedule={editingSchedule}
+          onClose={() => setEditingSchedule(null)}
+          onSaved={() => {
+            setEditingSchedule(null);
+            toast.success('Scheduled report updated.');
+            setScheduleTick((n) => n + 1);
+          }}
+        />
+      )}
+
+      {pendingArchiveSchedule && (
+        <ConfirmDialog
+          title="Delete scheduled report?"
+          message="This scheduled report will stop running. This can't be undone."
+          confirmLabel="Delete"
+          busy={archivingSchedule}
+          onConfirm={confirmArchiveSchedule}
+          onCancel={() => setPendingArchiveSchedule(null)}
+        />
+      )}
     </div>
+  );
+}
+
+// ── Scheduled report modal ──────────────────────────────────────────────────
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/** ISO instant -> value for an <input type="datetime-local">, in local time. */
+function isoToLocalInput(iso: string): string {
+  const d = new Date(iso);
+  const y = d.getFullYear();
+  const mo = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  const h = String(d.getHours()).padStart(2, '0');
+  const mi = String(d.getMinutes()).padStart(2, '0');
+  return `${y}-${mo}-${day}T${h}:${mi}`;
+}
+
+/** Default next-run value: one hour from now, local time. */
+function defaultLocalInput(): string {
+  const d = new Date(Date.now() + 60 * 60 * 1000);
+  return isoToLocalInput(d.toISOString());
+}
+
+function ReportScheduleModal({
+  schedule,
+  onClose,
+  onSaved,
+}: {
+  schedule?: ReportSchedule;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const editing = Boolean(schedule);
+  const [recurrence, setRecurrence] = useState<ReportRecurrence>(schedule?.recurrence ?? 'weekly');
+  const [lookbackDays, setLookbackDays] = useState(String(schedule?.lookbackDays ?? 7));
+  const [nextRunAt, setNextRunAt] = useState(
+    schedule ? isoToLocalInput(schedule.nextRunAt) : defaultLocalInput(),
+  );
+  const [emails, setEmails] = useState<string[]>(schedule?.recipientEmails ?? []);
+  const [emailInput, setEmailInput] = useState('');
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  function addEmail() {
+    const candidates = emailInput.split(/[,\s]+/).map((e) => e.trim()).filter(Boolean);
+    if (candidates.length === 0) return;
+    for (const c of candidates) {
+      if (!EMAIL_RE.test(c)) {
+        setError(`"${c}" doesn't look like a valid email address.`);
+        return;
+      }
+    }
+    setEmails((prev) => Array.from(new Set([...prev, ...candidates])));
+    setEmailInput('');
+    setError('');
+  }
+
+  function removeEmail(e: string) {
+    setEmails((prev) => prev.filter((x) => x !== e));
+  }
+
+  async function handleSave() {
+    const days = Number(lookbackDays);
+    if (!Number.isFinite(days) || days <= 0) {
+      setError('Timeframe must be a positive number of days.');
+      return;
+    }
+    if (emails.length === 0) {
+      setError('Add at least one recipient email address.');
+      return;
+    }
+    if (!nextRunAt) {
+      setError('Pick a date and time for the next report.');
+      return;
+    }
+    const nextRunIso = new Date(nextRunAt).toISOString();
+    setSaving(true);
+    try {
+      if (schedule) {
+        await updateReportSchedule(schedule.id, {
+          recurrence,
+          lookbackDays: days,
+          recipientEmails: emails,
+          nextRunAt: nextRunIso,
+        });
+      } else {
+        await addReportSchedule({
+          recurrence,
+          lookbackDays: days,
+          recipientEmails: emails,
+          nextRunAt: nextRunIso,
+        });
+      }
+      onSaved();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not save the scheduled report.');
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Modal
+      title={editing ? 'Edit scheduled report' : 'New scheduled report'}
+      description="Each run emails an Excel workbook with one sheet per person who clocked in during the chosen timeframe."
+      onClose={onClose}
+    >
+      <SelectField
+        id="report-recurrence"
+        label="Recurrence"
+        value={recurrence}
+        onChange={(e) => setRecurrence(e.target.value as ReportRecurrence)}
+      >
+        <option value="once">One-off</option>
+        <option value="weekly">Weekly</option>
+        <option value="fortnightly">Fortnightly</option>
+        <option value="monthly">Monthly</option>
+      </SelectField>
+
+      <LabelledInput
+        id="report-lookback"
+        label="Timeframe (days prior to issuing)"
+        type="number"
+        min={1}
+        value={lookbackDays}
+        onChange={(e) => setLookbackDays(e.target.value)}
+      />
+
+      <LabelledInput
+        id="report-next-run"
+        label={recurrence === 'once' ? 'Send at' : 'First send at'}
+        type="datetime-local"
+        value={nextRunAt}
+        onChange={(e) => setNextRunAt(e.target.value)}
+      />
+
+      <div className="admin__field">
+        <label className="admin__field-label" htmlFor="report-emails">Recipient emails</label>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <input
+            id="report-emails"
+            className="admin__input"
+            value={emailInput}
+            onChange={(e) => setEmailInput(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ',') {
+                e.preventDefault();
+                addEmail();
+              }
+            }}
+            placeholder="name@example.com"
+          />
+          <Button variant="ghost" onClick={addEmail}>Add</Button>
+        </div>
+        {emails.length > 0 && (
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
+            {emails.map((e) => (
+              <span key={e} className="admin__badge admin__badge--grey">
+                {e}
+                <button
+                  type="button"
+                  onClick={() => removeEmail(e)}
+                  aria-label={`Remove ${e}`}
+                  style={{
+                    marginLeft: 6,
+                    border: 'none',
+                    background: 'none',
+                    cursor: 'pointer',
+                    font: 'inherit',
+                  }}
+                >
+                  ×
+                </button>
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {error ? <div className="admin__form-error">{error}</div> : null}
+
+      <div className="admin__modal-actions">
+        <Button variant="ghost" fullWidth onClick={onClose} disabled={saving}>Cancel</Button>
+        <Button variant="primary" fullWidth onClick={handleSave} disabled={saving}>
+          {saving ? 'Saving…' : editing ? 'Save changes' : 'Create schedule'}
+        </Button>
+      </div>
+    </Modal>
   );
 }

@@ -110,6 +110,46 @@ export async function listTimeEntries(
   return rows.map(mapTimeEntry);
 }
 
+/** One completed clock-in/out session, with the staff member's display name attached. */
+export interface ClockedTimeEntry {
+  userId: string;
+  displayName: string;
+  clockIn: string;
+  clockOut: string;
+}
+
+/**
+ * Completed (clock_out IS NOT NULL) time entries whose clock-in falls within
+ * [from, to), joined to users for display name. Ordered by person then
+ * clock-in time, so callers can group consecutive rows into one sheet per
+ * person. Backs the scheduled Excel timesheet report.
+ */
+export async function listTimeEntriesClockedInBetween(
+  db: Queryable,
+  tenantId: string,
+  from: Date,
+  to: Date,
+): Promise<ClockedTimeEntry[]> {
+  const { rows } = await db.query(
+    `SELECT t.user_id, u.display_name, t.clock_in, t.clock_out
+       FROM time_entries t
+       JOIN users u ON u.id = t.user_id
+      WHERE t.tenant_id = $1
+        AND t.clock_out IS NOT NULL
+        AND t.archived_at IS NULL
+        AND t.clock_in >= $2
+        AND t.clock_in < $3
+      ORDER BY u.display_name ASC, t.clock_in ASC`,
+    [tenantId, from.toISOString(), to.toISOString()],
+  );
+  return rows.map((r) => ({
+    userId: String(r.user_id),
+    displayName: String(r.display_name),
+    clockIn: r.clock_in instanceof Date ? r.clock_in.toISOString() : String(r.clock_in),
+    clockOut: r.clock_out instanceof Date ? r.clock_out.toISOString() : String(r.clock_out),
+  }));
+}
+
 /** A single, non-archived time entry scoped to its tenant, or null. */
 export async function getTimeEntry(
   db: Queryable,

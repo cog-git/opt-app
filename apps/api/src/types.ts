@@ -7,6 +7,7 @@ export type JobStatus = 'active' | 'complete';
 export type ScheduleStatus = 'active' | 'inactive';
 export type Weekday = 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun';
 export type TaskStatus = 'active' | 'inactive';
+export type ReportRecurrence = 'once' | 'weekly' | 'fortnightly' | 'monthly';
 
 export interface Tenant {
   id: string;
@@ -74,6 +75,22 @@ export interface Schedule {
   name: string;
   status: ScheduleStatus;
   days: Partial<Record<Weekday, ScheduleDay>>;
+  archivedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** A recurring or one-off scheduled Excel timesheet report, emailed to recipients. */
+export interface ReportSchedule {
+  id: string;
+  tenantId: string;
+  createdBy: string | null;
+  recurrence: ReportRecurrence;
+  lookbackDays: number;
+  recipientEmails: string[];
+  nextRunAt: string;
+  lastRunAt: string | null;
+  active: boolean;
   archivedAt: string | null;
   createdAt: string;
   updatedAt: string;

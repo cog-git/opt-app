@@ -25,6 +25,8 @@ import { taskRoutes } from './routes/tasks.js';
 import { timeRoutes } from './routes/time.js';
 import { activityRoutes } from './routes/activity.js';
 import { kioskRoutes } from './routes/kiosk.js';
+import { reportRoutes } from './routes/reports.js';
+import { runDueReportSchedules } from './lib/reportScheduler.js';
 
 export interface BuildOptions {
   /** Inject a Queryable (PGlite) for tests; defaults to the pg pool. */
@@ -80,9 +82,13 @@ export async function buildServer(opts: BuildOptions = {}) {
   await app.register(timeRoutes);
   await app.register(activityRoutes);
   await app.register(kioskRoutes);
+  await app.register(reportRoutes);
 
   return { app, config };
 }
+
+// How often the live server checks for due scheduled reports.
+const REPORT_POLL_INTERVAL_MS = 5 * 60 * 1000;
 
 async function start() {
   const { app, config } = await buildServer();
@@ -92,6 +98,12 @@ async function start() {
     app.log.error(err);
     process.exit(1);
   }
+
+  // Scheduled report delivery. Only runs for the real server — buildServer()
+  // alone (used by tests) never starts this poller.
+  setInterval(() => {
+    runDueReportSchedules(app.db).catch((err) => app.log.error(err));
+  }, REPORT_POLL_INTERVAL_MS);
 }
 
 // Run only when executed directly (not when imported by tests).

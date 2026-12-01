@@ -37,6 +37,7 @@ export function roleLabel(role: string): string {
 export type JobStatus = 'active' | 'complete';
 export type ScheduleStatus = 'active' | 'inactive';
 export type Weekday = 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun';
+export type ReportRecurrence = 'once' | 'weekly' | 'fortnightly' | 'monthly';
 export type TaskStatus = 'active' | 'inactive';
 
 export interface Organisation {
@@ -119,6 +120,19 @@ export interface Schedule {
 }
 
 export const WEEKDAYS: Weekday[] = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
+
+export interface ReportSchedule {
+  id: string;
+  orgId: string;
+  recurrence: ReportRecurrence;
+  lookbackDays: number;
+  recipientEmails: string[];
+  nextRunAt: string;
+  lastRunAt: string | null;
+  active: boolean;
+  archivedAt: string | null;
+  createdAt: string;
+}
 
 export interface Task {
   id: string;
@@ -260,6 +274,21 @@ function toSchedule(s: api.ApiSchedule): Schedule {
   };
 }
 
+function toReportSchedule(s: api.ApiReportSchedule): ReportSchedule {
+  return {
+    id: s.id,
+    orgId: s.tenantId,
+    recurrence: s.recurrence,
+    lookbackDays: s.lookbackDays,
+    recipientEmails: s.recipientEmails,
+    nextRunAt: s.nextRunAt,
+    lastRunAt: s.lastRunAt,
+    active: s.active,
+    archivedAt: s.archivedAt,
+    createdAt: s.createdAt,
+  };
+}
+
 function toTask(t: api.ApiTask): Task {
   return {
     id: t.id,
@@ -295,6 +324,7 @@ let jobsCache: Job[] = [];
 let workshopsCache: Workshop[] = [];
 let screensCache: Screen[] = [];
 let schedulesCache: Schedule[] = [];
+let reportSchedulesCache: ReportSchedule[] = [];
 let tasksCache: Task[] = [];
 let timeEntriesCache: TimeEntry[] = [];
 let activityCache: ActivityLogEntry[] = [];
@@ -665,6 +695,48 @@ export async function restoreSchedule(id: string): Promise<void> {
   replaceInCache(schedulesCache, updated);
 }
 
+// ── Report schedules ─────────────────────────────────────────────────────────
+
+export async function loadReportSchedules(): Promise<ReportSchedule[]> {
+  reportSchedulesCache = (await api.listReportSchedules(true)).map(toReportSchedule);
+  return reportSchedulesCache;
+}
+
+export function getReportSchedules(): readonly ReportSchedule[] {
+  return reportSchedulesCache;
+}
+
+export async function addReportSchedule(input: {
+  recurrence: ReportRecurrence;
+  lookbackDays: number;
+  recipientEmails: string[];
+  nextRunAt: string;
+}): Promise<ReportSchedule> {
+  const created = toReportSchedule(await api.createReportSchedule(input));
+  reportSchedulesCache = [created, ...reportSchedulesCache];
+  return created;
+}
+
+export async function updateReportSchedule(
+  id: string,
+  input: {
+    recurrence?: ReportRecurrence;
+    lookbackDays?: number;
+    recipientEmails?: string[];
+    nextRunAt?: string;
+    active?: boolean;
+  },
+): Promise<ReportSchedule> {
+  const updated = toReportSchedule(await api.updateReportSchedule(id, input));
+  replaceInCache(reportSchedulesCache, updated);
+  return updated;
+}
+
+export async function archiveReportSchedule(id: string): Promise<void> {
+  const updated = toReportSchedule(await api.archiveReportSchedule(id));
+  replaceInCache(reportSchedulesCache, updated);
+}
+
 /** Total worked hours in a week for a schedule (band minus breaks), and break hours. */
 export function scheduleTotals(s: Schedule): { weeklyHours: number; breakHours: number } {
   let workedMin = 0;
@@ -915,6 +987,9 @@ const ACTION_LABELS: Record<string, string> = {
   'screen.archive': 'archived',
   'screen.restore': 'restored',
   'time.manual': 'manually logged',
+  'report_schedule.create': 'created',
+  'report_schedule.update': 'updated',
+  'report_schedule.archive': 'archived',
 };
 
 const ENTITY_LABELS: Record<string, string> = {
@@ -927,6 +1002,7 @@ const ENTITY_LABELS: Record<string, string> = {
   workshop: 'workshop',
   screen: 'screen',
   time_entry: 'time entry',
+  report_schedule: 'report schedule',
 };
 
 function toActivityLogEntry(a: ApiActivityEntry): ActivityLogEntry {

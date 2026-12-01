@@ -5,6 +5,8 @@ import type {
   Job,
   JobStatus,
   PublicUser,
+  ReportRecurrence,
+  ReportSchedule,
   Schedule,
   ScheduleStatus,
   Screen,
@@ -131,6 +133,29 @@ export function mapSchedule(r: Row): Schedule {
     name: str(r.name),
     status: str(r.status) as ScheduleStatus,
     days: mapScheduleDays(r.days),
+    archivedAt: strOrNull(r.archived_at),
+    createdAt: str(r.created_at),
+    updatedAt: str(r.updated_at),
+  };
+}
+
+function mapRecipientEmails(v: unknown): string[] {
+  const raw = typeof v === 'string' ? safeParse(v) : v;
+  if (!Array.isArray(raw)) return [];
+  return raw.filter((e): e is string => typeof e === 'string');
+}
+
+export function mapReportSchedule(r: Row): ReportSchedule {
+  return {
+    id: str(r.id),
+    tenantId: str(r.tenant_id),
+    createdBy: strOrNull(r.created_by),
+    recurrence: str(r.recurrence) as ReportRecurrence,
+    lookbackDays: Number(r.lookback_days ?? 0),
+    recipientEmails: mapRecipientEmails(r.recipient_emails),
+    nextRunAt: str(r.next_run_at),
+    lastRunAt: strOrNull(r.last_run_at),
+    active: Boolean(r.active),
     archivedAt: strOrNull(r.archived_at),
     createdAt: str(r.created_at),
     updatedAt: str(r.updated_at),

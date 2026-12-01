@@ -118,6 +118,23 @@ export interface ApiSchedule {
   updatedAt: string;
 }
 
+export type ApiReportRecurrence = 'once' | 'weekly' | 'fortnightly' | 'monthly';
+
+export interface ApiReportSchedule {
+  id: string;
+  tenantId: string;
+  createdBy: string | null;
+  recurrence: ApiReportRecurrence;
+  lookbackDays: number;
+  recipientEmails: string[];
+  nextRunAt: string;
+  lastRunAt: string | null;
+  active: boolean;
+  archivedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export type ApiTaskStatus = 'active' | 'inactive';
 
 export interface ApiTask {
@@ -673,6 +690,45 @@ export async function archiveSchedule(id: string): Promise<ApiSchedule> {
 
 export async function restoreSchedule(id: string): Promise<ApiSchedule> {
   return (await request<{ schedule: ApiSchedule }>('POST', `/schedules/${id}/restore`)).schedule;
+}
+
+// ── Report schedules (current tenant) ─────────────────────────────────────────
+
+export async function listReportSchedules(includeArchived = false): Promise<ApiReportSchedule[]> {
+  const q = includeArchived ? '?archived=1' : '';
+  return (await request<{ reportSchedules: ApiReportSchedule[] }>('GET', `/report-schedules${q}`))
+    .reportSchedules;
+}
+
+export async function createReportSchedule(input: {
+  recurrence: ApiReportRecurrence;
+  lookbackDays: number;
+  recipientEmails: string[];
+  nextRunAt: string;
+}): Promise<ApiReportSchedule> {
+  return (await request<{ reportSchedule: ApiReportSchedule }>('POST', '/report-schedules', input))
+    .reportSchedule;
+}
+
+export async function updateReportSchedule(
+  id: string,
+  input: {
+    recurrence?: ApiReportRecurrence;
+    lookbackDays?: number;
+    recipientEmails?: string[];
+    nextRunAt?: string;
+    active?: boolean;
+  },
+): Promise<ApiReportSchedule> {
+  return (
+    await request<{ reportSchedule: ApiReportSchedule }>('PATCH', `/report-schedules/${id}`, input)
+  ).reportSchedule;
+}
+
+export async function archiveReportSchedule(id: string): Promise<ApiReportSchedule> {
+  return (
+    await request<{ reportSchedule: ApiReportSchedule }>('DELETE', `/report-schedules/${id}`)
+  ).reportSchedule;
 }
 
 // ── Tasks (current tenant) ───────────────────────────────────────────────────

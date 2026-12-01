@@ -80,3 +80,37 @@ export async function sendPasswordResetEmail(input: PasswordResetEmailInput): Pr
   }
   await t.sendMail({ from: FROM, to: input.to, subject, text });
 }
+
+export interface TimesheetReportEmailInput {
+  to: string[];
+  org: string;
+  periodLabel: string;
+  attachment: Buffer;
+  filename: string;
+}
+
+/**
+ * Sends a scheduled timesheet Excel report as an attachment. If SMTP isn't
+ * configured (e.g. local dev), logs and skips — a scheduled run should never
+ * throw for lack of mail config, since the poller would otherwise retry it
+ * forever.
+ */
+export async function sendTimesheetReportEmail(input: TimesheetReportEmailInput): Promise<void> {
+  const subject = `${input.org} timesheet report — ${input.periodLabel}`;
+  const text =
+    `Attached is the ${input.org} timesheet report for ${input.periodLabel}.\n\n` +
+    `— OPT Systems\n${FROM}`;
+
+  const t = getTransporter();
+  if (!t) {
+    console.warn(`[mailer] SMTP not configured — skipped timesheet report for ${input.to.join(', ')}`);
+    return;
+  }
+  await t.sendMail({
+    from: FROM,
+    to: input.to,
+    subject,
+    text,
+    attachments: [{ filename: input.filename, content: input.attachment }],
+  });
+}
