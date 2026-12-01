@@ -759,21 +759,20 @@ export function ReportsPage() {
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-/** ISO instant -> value for an <input type="datetime-local">, in local time. */
-function isoToLocalInput(iso: string): string {
+/** ISO instant -> separate local date (yyyy-mm-dd) and time (HH:mm) input values. */
+function isoToLocalParts(iso: string): { date: string; time: string } {
   const d = new Date(iso);
   const y = d.getFullYear();
   const mo = String(d.getMonth() + 1).padStart(2, '0');
   const day = String(d.getDate()).padStart(2, '0');
   const h = String(d.getHours()).padStart(2, '0');
   const mi = String(d.getMinutes()).padStart(2, '0');
-  return `${y}-${mo}-${day}T${h}:${mi}`;
+  return { date: `${y}-${mo}-${day}`, time: `${h}:${mi}` };
 }
 
-/** Default next-run value: one hour from now, local time. */
-function defaultLocalInput(): string {
-  const d = new Date(Date.now() + 60 * 60 * 1000);
-  return isoToLocalInput(d.toISOString());
+/** Default next-run parts: one hour from now, local time. */
+function defaultLocalParts(): { date: string; time: string } {
+  return isoToLocalParts(new Date(Date.now() + 60 * 60 * 1000).toISOString());
 }
 
 function ReportScheduleModal({
@@ -788,9 +787,9 @@ function ReportScheduleModal({
   const editing = Boolean(schedule);
   const [recurrence, setRecurrence] = useState<ReportRecurrence>(schedule?.recurrence ?? 'weekly');
   const [lookbackDays, setLookbackDays] = useState(String(schedule?.lookbackDays ?? 7));
-  const [nextRunAt, setNextRunAt] = useState(
-    schedule ? isoToLocalInput(schedule.nextRunAt) : defaultLocalInput(),
-  );
+  const initialRun = schedule ? isoToLocalParts(schedule.nextRunAt) : defaultLocalParts();
+  const [nextRunDate, setNextRunDate] = useState(initialRun.date);
+  const [nextRunTime, setNextRunTime] = useState(initialRun.time);
   const [emails, setEmails] = useState<string[]>(schedule?.recipientEmails ?? []);
   const [emailInput, setEmailInput] = useState('');
   const [error, setError] = useState('');
@@ -824,11 +823,11 @@ function ReportScheduleModal({
       setError('Add at least one recipient email address.');
       return;
     }
-    if (!nextRunAt) {
+    if (!nextRunDate || !nextRunTime) {
       setError('Pick a date and time for the next report.');
       return;
     }
-    const nextRunIso = new Date(nextRunAt).toISOString();
+    const nextRunIso = new Date(`${nextRunDate}T${nextRunTime}`).toISOString();
     setSaving(true);
     try {
       if (schedule) {
@@ -880,13 +879,31 @@ function ReportScheduleModal({
         onChange={(e) => setLookbackDays(e.target.value)}
       />
 
-      <LabelledInput
-        id="report-next-run"
-        label={recurrence === 'once' ? 'Send at' : 'First send at'}
-        type="datetime-local"
-        value={nextRunAt}
-        onChange={(e) => setNextRunAt(e.target.value)}
-      />
+      <div className="admin__field">
+        <label className="admin__field-label">
+          {recurrence === 'once' ? 'Send at' : 'First send at'}
+        </label>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <input
+            id="report-next-run-date"
+            className="admin__input"
+            type="date"
+            value={nextRunDate}
+            onChange={(e) => setNextRunDate(e.target.value)}
+            aria-label="Date"
+            style={{ flex: 2, minWidth: 0 }}
+          />
+          <input
+            id="report-next-run-time"
+            className="admin__input"
+            type="time"
+            value={nextRunTime}
+            onChange={(e) => setNextRunTime(e.target.value)}
+            aria-label="Time"
+            style={{ flex: 1, minWidth: 0 }}
+          />
+        </div>
+      </div>
 
       <div className="admin__field">
         <label className="admin__field-label" htmlFor="report-emails">Recipient emails</label>
