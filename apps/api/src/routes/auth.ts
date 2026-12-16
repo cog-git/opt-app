@@ -74,10 +74,15 @@ export async function authRoutes(app: FastifyInstance) {
           .send({ error: 'too many attempts, try again later' });
       }
 
-      // Uniform 401 for every failure mode — never reveal which part was wrong.
       const invalid = () => {
         recordFailure(ip, email);
         return reply.code(401).send({ error: 'invalid credentials' });
+      };
+      // Distinct from invalid(): only reached once we know an activated
+      // account exists for this email, so the password is specifically wrong.
+      const wrongPassword = () => {
+        recordFailure(ip, email);
+        return reply.code(401).send({ error: 'This password is incorrect.' });
       };
 
       // Email is only unique per-tenant, so the same address can belong to
@@ -86,15 +91,17 @@ export async function authRoutes(app: FastifyInstance) {
       // one the password actually matches.
       const candidates = await findLiveUsersByEmailAcrossTenants(app.db, email);
       let user: User | null = null;
+      let hasActivatedAccount = false;
       for (const candidate of candidates) {
         // No passwordHash means an invite that hasn't been accepted yet.
         if (!candidate.passwordHash) continue;
+        hasActivatedAccount = true;
         if (await verifyPassword(password, candidate.passwordHash)) {
           user = candidate;
           break;
         }
       }
-      if (!user) return invalid();
+      if (!user) return hasActivatedAccount ? wrongPassword() : invalid();
 
       const tenant = await getTenant(app.db, user.tenantId);
       if (!tenant || tenant.status !== 'active') return invalid();
