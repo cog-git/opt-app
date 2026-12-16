@@ -7,8 +7,10 @@
  * platform-wide view (lists and creates tenants).
  *
  * The session (token + user + tenant) is persisted in localStorage so a page
- * refresh keeps the operator signed in. A 401 from any authed call clears the
- * session and bounces to /login.
+ * refresh keeps the operator signed in. A 401 from any call made WITH a
+ * session attached clears it and bounces to /login; a 401 from an
+ * unauthenticated call (login, invite/reset tokens, kiosk pairing) is a
+ * normal credential failure and surfaces the server's own message instead.
  */
 
 const BASE_URL: string =
@@ -231,6 +233,11 @@ async function request<T>(
   path: string,
   body?: unknown,
 ): Promise<T> {
+  // Captured before the call: only an authenticated request can have its 401
+  // mean "your session died." Unauthenticated endpoints (login, accept-invite,
+  // forgot/reset-password, kiosk login/pair) also reply 401 for their own
+  // credential-check reasons and must surface that real message instead.
+  const hadSession = Boolean(session);
   const headers: Record<string, string> = { Accept: 'application/json' };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (session) headers.Authorization = `Bearer ${session.token}`;
@@ -241,7 +248,7 @@ async function request<T>(
     body: body === undefined ? undefined : JSON.stringify(body),
   });
 
-  if (res.status === 401) {
+  if (res.status === 401 && hadSession) {
     // Token missing/expired/invalid — drop the session so the shell redirects.
     clearSession();
     throw new ApiError(401, 'Your session has expired. Please sign in again.');
