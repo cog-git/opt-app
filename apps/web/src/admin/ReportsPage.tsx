@@ -587,14 +587,14 @@ export function ReportsPage() {
 
       {clockOnly && (
         <div className="admin__card" style={{ marginTop: 24 }}>
-          <div className="admin__page-head" style={{ marginBottom: 12 }}>
-            <div className="admin__card-title">Scheduled reports</div>
+          <div className="admin__page-head" style={{ marginBottom: 12, padding: '18px 20px 0' }}>
+            <div className="admin__card-title" style={{ padding: 0 }}>Scheduled reports</div>
             <Button variant="primary" onClick={() => setAddScheduleOpen(true)} style={{ gap: 8 }}>
               <PlusIcon stroke="var(--ink)" />
               New schedule
             </Button>
           </div>
-          <p className="admin__sub" style={{ marginTop: -4, marginBottom: 12 }}>
+          <p className="admin__sub" style={{ marginTop: -4, marginBottom: 12, padding: '0 20px' }}>
             Automatically email an Excel timesheet — one sheet per person who clocked in — on a
             one-off date or a recurring schedule.
           </p>
