@@ -262,6 +262,29 @@ async function request<T>(
   return data as T;
 }
 
+// Like request(), but for routes that have nothing to do with the admin
+// session (kiosk/login, kiosk/pair) — never attaches the admin Authorization
+// header and never treats a 401 as that session dying. An admin testing
+// pairing from an already-signed-in tab must not get logged out just because
+// the pairing code they typed was wrong or expired.
+async function publicRequest<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const headers: Record<string, string> = { Accept: 'application/json' };
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+
+  const res = await fetch(`${BASE_URL}${path}`, {
+    method,
+    headers,
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+
+  const text = await res.text();
+  const data = text ? JSON.parse(text) : {};
+  if (!res.ok) {
+    throw new ApiError(res.status, (data as { error?: string }).error ?? res.statusText);
+  }
+  return data as T;
+}
+
 // ── Auth ─────────────────────────────────────────────────────────────────────
 
 export async function login(
@@ -577,7 +600,7 @@ export function clearKioskSession(): void {
 
 /** Pairs this browser with an org's kiosk by exchanging a screen's device token for a long-lived device session. */
 export async function kioskLogin(deviceToken: string): Promise<KioskSession> {
-  const data = await request<{ token: string; tenant: KioskSession['tenant']; screen: KioskSession['screen'] }>(
+  const data = await publicRequest<{ token: string; tenant: KioskSession['tenant']; screen: KioskSession['screen'] }>(
     'POST',
     '/kiosk/login',
     { deviceToken },
@@ -590,7 +613,7 @@ export async function kioskLogin(deviceToken: string): Promise<KioskSession> {
 
 /** Pairs this browser via a short-lived pairing code (QR scan or manual entry) instead of a device token. */
 export async function kioskPair(code: string): Promise<KioskSession> {
-  const data = await request<{ token: string; tenant: KioskSession['tenant']; screen: KioskSession['screen'] }>(
+  const data = await publicRequest<{ token: string; tenant: KioskSession['tenant']; screen: KioskSession['screen'] }>(
     'POST',
     '/kiosk/pair',
     { code },
