@@ -19,6 +19,7 @@ import {
   getWorkshops,
   loadWorkshops,
   getWorkshopById,
+  getCurrentOrg,
 } from './adminStore';
 import type { Screen } from './adminStore';
 import { requestScreenPairingCode } from '../api';
@@ -79,6 +80,7 @@ export function ScreensPage() {
   }, [searchParams, setSearchParams]);
 
   void tick;
+  const showWorkshops = getCurrentOrg().tier !== 'clockin';
   const all = getScreens();
   const q = query.trim().toLowerCase();
   const visible = all
@@ -151,7 +153,7 @@ export function ScreensPage() {
           <thead>
             <tr>
               <th>Name</th>
-              <th>Workshop</th>
+              {showWorkshops && <th>Workshop</th>}
               <th>Last seen</th>
               <th>Status</th>
               <th style={{ textAlign: 'right' }}>Actions</th>
@@ -160,7 +162,7 @@ export function ScreensPage() {
           <tbody>
             {visible.length === 0 && (
               <tr>
-                <td colSpan={5}>
+                <td colSpan={showWorkshops ? 5 : 4}>
                   <div className="admin__empty">
                     {loading
                       ? 'Loading kiosks…'
@@ -179,7 +181,7 @@ export function ScreensPage() {
               return (
                 <tr key={s.id} className={archived ? 'is-archived' : undefined}>
                   <td><span className="admin__strong">{s.name}</span></td>
-                  <td><span className="admin__sub">{workshop?.name ?? '—'}</span></td>
+                  {showWorkshops && <td><span className="admin__sub">{workshop?.name ?? '—'}</span></td>}
                   <td><span className="admin__sub">{s.lastSeenAt ? formatDateTime(s.lastSeenAt) : 'Never'}</span></td>
                   <td>
                     {archived ? (
@@ -360,6 +362,7 @@ function ScreenModal({
   onSaved: (name: string) => void;
 }) {
   const editing = Boolean(screen);
+  const showWorkshop = getCurrentOrg().tier !== 'clockin';
   const [name, setName] = useState(screen?.name ?? '');
   const [workshopId, setWorkshopId] = useState(screen?.workshopId ?? '');
   const [error, setError] = useState('');
@@ -390,7 +393,11 @@ function ScreenModal({
   return (
     <Modal
       title={editing ? 'Edit kiosk' : 'Add a kiosk'}
-      description="Name the kiosk device and optionally tie it to a workshop. The device token is generated automatically."
+      description={
+        showWorkshop
+          ? 'Name the kiosk device and optionally tie it to a workshop. The device token is generated automatically.'
+          : 'Name the kiosk device. The device token is generated automatically.'
+      }
       onClose={onClose}
     >
       <div className="admin__field">
@@ -405,17 +412,19 @@ function ScreenModal({
         />
       </div>
 
-      <SelectField
-        label="Workshop (optional)"
-        id="screen-workshop"
-        value={workshopId}
-        onChange={(e) => setWorkshopId(e.target.value)}
-      >
-        <option value="">No workshop</option>
-        {workshopOptions.map((w) => (
-          <option key={w.id} value={w.id}>{w.name}</option>
-        ))}
-      </SelectField>
+      {showWorkshop && (
+        <SelectField
+          label="Workshop (optional)"
+          id="screen-workshop"
+          value={workshopId}
+          onChange={(e) => setWorkshopId(e.target.value)}
+        >
+          <option value="">No workshop</option>
+          {workshopOptions.map((w) => (
+            <option key={w.id} value={w.id}>{w.name}</option>
+          ))}
+        </SelectField>
+      )}
 
       {error ? <div className="admin__form-error">{error}</div> : null}
 
