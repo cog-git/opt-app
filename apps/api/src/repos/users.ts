@@ -47,17 +47,27 @@ export async function getUser(
   return rows[0] ? mapUser(rows[0]) : null;
 }
 
-/** Users in a tenant, newest first. Live only unless includeArchived is set. */
+/**
+ * Users in a tenant, newest first. Live only unless includeArchived is set.
+ * Pass `role` to restrict to a single role (e.g. 'staff' for kiosk-only pickers).
+ */
 export async function listUsers(
   db: Queryable,
   tenantId: string,
   includeArchived = false,
+  role?: UserRole,
 ): Promise<User[]> {
+  const params: unknown[] = [tenantId];
+  let roleClause = '';
+  if (role) {
+    params.push(role);
+    roleClause = `AND role = $${params.length}::user_role`;
+  }
   const { rows } = await db.query(
     `SELECT * FROM users
-      WHERE tenant_id = $1 ${includeArchived ? '' : 'AND archived_at IS NULL'}
+      WHERE tenant_id = $1 ${includeArchived ? '' : 'AND archived_at IS NULL'} ${roleClause}
       ORDER BY created_at DESC`,
-    [tenantId],
+    params,
   );
   return rows.map(mapUser);
 }

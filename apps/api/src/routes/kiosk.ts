@@ -139,9 +139,11 @@ export async function kioskRoutes(app: FastifyInstance) {
   });
 
   // Staff list for enrolment/clock-in pickers — ties a face enrolment to a
-  // real, reportable backend user instead of a free-typed name.
+  // real, reportable backend user instead of a free-typed name. Restricted to
+  // role 'staff': office staff/admin/owner are back-office accounts that
+  // never clock in via the kiosk, so they must not be enrolable here either.
   app.get('/kiosk/staff', { preHandler: app.authenticateKiosk }, async (req, reply) => {
-    const users = await listUsers(app.db, req.kioskAuth.tenantId);
+    const users = await listUsers(app.db, req.kioskAuth.tenantId, false, 'staff');
     return reply.send({
       staff: users.map((u) => ({ id: u.id, displayName: u.displayName, role: u.role })),
     });
