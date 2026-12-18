@@ -109,21 +109,18 @@ interface PersonRow {
   userId: string;
   name: string;
   role: string;
-  shifts: number;
   hours: number;
 }
 
 interface JobRow {
   key: string;
   label: string;
-  shifts: number;
   hours: number;
 }
 
 interface WorkshopRow {
   key: string;
   label: string;
-  shifts: number;
   hours: number;
 }
 
@@ -258,26 +255,22 @@ export function ReportsPage() {
         userId: t.userId,
         name: user?.name ?? 'Unknown',
         role: user ? roleLabel(user.role) : '—',
-        shifts: 0,
         hours: 0,
       };
-      person.shifts += 1;
       person.hours += h;
       people.set(t.userId, person);
 
       const jobKey = t.jobId ?? 'other';
       const job = t.jobId ? getJobById(t.jobId) : null;
       const label = job ? `#${job.jobNumber} ${job.title}` : 'Other / no job';
-      const jobRow = jobsMap.get(jobKey) ?? { key: jobKey, label, shifts: 0, hours: 0 };
-      jobRow.shifts += 1;
+      const jobRow = jobsMap.get(jobKey) ?? { key: jobKey, label, hours: 0 };
       jobRow.hours += h;
       jobsMap.set(jobKey, jobRow);
 
       const workshop = workshopFor(t);
       const wsKey = workshop?.id ?? 'none';
       const wsLabel = workshop?.name ?? 'No workshop';
-      const wsRow = workshopsMap.get(wsKey) ?? { key: wsKey, label: wsLabel, shifts: 0, hours: 0 };
-      wsRow.shifts += 1;
+      const wsRow = workshopsMap.get(wsKey) ?? { key: wsKey, label: wsLabel, hours: 0 };
       wsRow.hours += h;
       workshopsMap.set(wsKey, wsRow);
     }
@@ -391,10 +384,6 @@ export function ReportsPage() {
             <div className="admin__stat-label">Jobs touched</div>
           </div>
         )}
-        <div className="admin__stat">
-          <div className="admin__stat-num">{entries.length}</div>
-          <div className="admin__stat-label">Shifts</div>
-        </div>
       </div>
 
       {entries.length === 0 ? (
@@ -503,7 +492,6 @@ export function ReportsPage() {
                 <tr>
                   <th>Person</th>
                   <th>Role</th>
-                  <th>Shifts</th>
                   <th>Hours</th>
                 </tr>
               </thead>
@@ -512,7 +500,6 @@ export function ReportsPage() {
                   <tr key={p.userId}>
                     <td><span className="admin__strong">{p.name}</span></td>
                     <td><span className="admin__sub">{p.role}</span></td>
-                    <td><span className="opt-mono">{p.shifts}</span></td>
                     <td><span className="opt-mono admin__strong">{formatHours(p.hours)}</span></td>
                   </tr>
                 ))}
@@ -529,7 +516,6 @@ export function ReportsPage() {
                   <thead>
                     <tr>
                       <th>Job</th>
-                      <th>Shifts</th>
                       <th>Hours</th>
                     </tr>
                   </thead>
@@ -543,7 +529,6 @@ export function ReportsPage() {
                             <span className="admin__strong">{j.label}</span>
                           )}
                         </td>
-                        <td><span className="opt-mono">{j.shifts}</span></td>
                         <td><span className="opt-mono admin__strong">{formatHours(j.hours)}</span></td>
                       </tr>
                     ))}
@@ -558,7 +543,6 @@ export function ReportsPage() {
                   <thead>
                     <tr>
                       <th>Workshop</th>
-                      <th>Shifts</th>
                       <th>Hours</th>
                     </tr>
                   </thead>
@@ -572,7 +556,6 @@ export function ReportsPage() {
                             <span className="admin__strong">{w.label}</span>
                           )}
                         </td>
-                        <td><span className="opt-mono">{w.shifts}</span></td>
                         <td><span className="opt-mono admin__strong">{formatHours(w.hours)}</span></td>
                       </tr>
                     ))}
