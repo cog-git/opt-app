@@ -12,6 +12,7 @@
  */
 
 import { useEffect, useMemo, useState } from 'react';
+import type { MouseEvent } from 'react';
 import { Button } from '@opt/ui';
 import {
   getUsers,
@@ -66,6 +67,24 @@ function isoToDateInput(iso: string): string {
 function isoToTimeInput(iso: string): string {
   const d = new Date(iso);
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+/**
+ * Native date/time inputs only open the browser's picker when the small
+ * calendar icon is clicked — clicking the digits themselves just places a
+ * text cursor. Open the picker on any click into the field so there's no
+ * dead zone. showPicker() isn't available in every browser (notably older
+ * Safari), so this is best-effort.
+ */
+function openPicker(e: MouseEvent<HTMLInputElement>): void {
+  const el = e.currentTarget;
+  if (typeof el.showPicker === 'function') {
+    try {
+      el.showPicker();
+    } catch {
+      // Ignore — e.g. thrown if the element isn't eligible for a picker.
+    }
+  }
 }
 
 export function ManualLogPage() {
@@ -182,6 +201,7 @@ export function ManualLogPage() {
           type="date"
           value={date}
           onChange={(e) => setDate(e.target.value)}
+          onClick={openPicker}
         />
 
         <div className="admin__form-row">
@@ -346,6 +366,7 @@ function EditEntryModal({
         type="date"
         value={date}
         onChange={(e) => setDate(e.target.value)}
+        onClick={openPicker}
       />
       <div className="admin__form-row">
         <LabelledInput
