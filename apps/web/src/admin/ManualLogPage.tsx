@@ -11,8 +11,9 @@
  * Validation: time-off must be after time-on.
  */
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { MouseEvent } from 'react';
+import { createPortal } from 'react-dom';
 import { Button } from '@opt/ui';
 import {
   getUsers,
@@ -87,6 +88,144 @@ function openPicker(e: MouseEvent<HTMLInputElement>): void {
   }
 }
 
+const TIME_FORMAT = /^([01]\d|2[0-3]):([0-5]\d)$/;
+
+/** Quarter-hour options for the time-select menu, 00:00 through 23:45. */
+const TIME_OPTIONS: string[] = Array.from({ length: 24 * 4 }, (_, i) => {
+  const h = Math.floor(i / 4);
+  const m = (i % 4) * 15;
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+});
+
+/** Index of the quarter-hour option closest to `value` (for scroll-into-view on open). */
+function nearestTimeOption(value: string): number {
+  const match = TIME_FORMAT.exec(value);
+  if (!match) return 32; // default scroll position: 08:00
+  const minutes = Number(match[1]) * 60 + Number(match[2]);
+  return Math.round(minutes / 15) % TIME_OPTIONS.length;
+}
+
+/**
+ * Click-anywhere time field with a scrollable menu of quarter-hour options —
+ * the time counterpart to the date field's showPicker() fix. Typing an exact
+ * value (e.g. correcting to 08:07) still works; the menu is just a quick pick.
+ * Rendered via a portal so it isn't clipped by the admin__card's
+ * `overflow: hidden` or the edit modal's bounds.
+ */
+function TimeField({
+  id,
+  label,
+  value,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  value: string;
+  onChange: (next: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [menuRect, setMenuRect] = useState<{ top: number; left: number; width: number } | null>(
+    null,
+  );
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  function openMenu() {
+    const el = inputRef.current;
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    setMenuRect({ top: r.bottom + 6, left: r.left, width: r.width });
+    setOpen(true);
+  }
+
+  useEffect(() => {
+    if (!open) return;
+    function onPointerDown(e: globalThis.MouseEvent) {
+      const target = e.target as Node;
+      if (wrapRef.current?.contains(target)) return;
+      if (menuRef.current?.contains(target)) return;
+      setOpen(false);
+    }
+    function onKey(e: KeyboardEvent) {
+      if (e.key === 'Escape') setOpen(false);
+    }
+    function onReposition() {
+      const el = inputRef.current;
+      if (!el) return;
+      const r = el.getBoundingClientRect();
+      setMenuRect({ top: r.bottom + 6, left: r.left, width: r.width });
+    }
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('keydown', onKey);
+    window.addEventListener('scroll', onReposition, true);
+    window.addEventListener('resize', onReposition);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('keydown', onKey);
+      window.removeEventListener('scroll', onReposition, true);
+      window.removeEventListener('resize', onReposition);
+    };
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const idx = nearestTimeOption(value);
+    const el = menuRef.current?.children[idx] as HTMLElement | undefined;
+    el?.scrollIntoView({ block: 'center' });
+  }, [open, value]);
+
+  return (
+    <div className="admin__field admin__time-field" ref={wrapRef}>
+      <label className="admin__field-label" htmlFor={id}>
+        {label}
+      </label>
+      <input
+        id={id}
+        ref={inputRef}
+        className="admin__input"
+        type="text"
+        inputMode="numeric"
+        placeholder="HH:MM"
+        autoComplete="off"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        onClick={openMenu}
+        onFocus={openMenu}
+      />
+      {open && menuRect
+        ? createPortal(
+            <div
+              ref={menuRef}
+              className="admin__time-menu"
+              style={{ top: menuRect.top, left: menuRect.left, width: menuRect.width }}
+              role="listbox"
+            >
+              {TIME_OPTIONS.map((t) => (
+                <button
+                  key={t}
+                  type="button"
+                  role="option"
+                  aria-selected={t === value}
+                  className={
+                    t === value ? 'admin__time-option admin__time-option--active' : 'admin__time-option'
+                  }
+                  onClick={() => {
+                    onChange(t);
+                    setOpen(false);
+                  }}
+                >
+                  {t}
+                </button>
+              ))}
+            </div>,
+            document.body,
+          )
+        : null}
+    </div>
+  );
+}
+
 export function ManualLogPage() {
   const { version } = useOrgScope();
   const toast = useToast();
@@ -133,6 +272,10 @@ export function ManualLogPage() {
     if (!userId) { setError('Choose who this shift is for.'); return; }
     if (!date) { setError('Choose a date.'); return; }
     if (!timeOn || !timeOff) { setError('Enter both time on and time off.'); return; }
+    if (!TIME_FORMAT.test(timeOn) || !TIME_FORMAT.test(timeOff)) {
+      setError('Enter times as HH:MM (24h).');
+      return;
+    }
     const clockIn = combine(date, timeOn);
     const clockOut = combine(date, timeOff);
     if (new Date(clockOut).getTime() <= new Date(clockIn).getTime()) {
@@ -205,20 +348,8 @@ export function ManualLogPage() {
         />
 
         <div className="admin__form-row">
-          <LabelledInput
-            id="ml-on"
-            label="Time on (HH:MM)"
-            type="time"
-            value={timeOn}
-            onChange={(e) => setTimeOn(e.target.value)}
-          />
-          <LabelledInput
-            id="ml-off"
-            label="Time off (HH:MM)"
-            type="time"
-            value={timeOff}
-            onChange={(e) => setTimeOff(e.target.value)}
-          />
+          <TimeField id="ml-on" label="Time on (HH:MM)" value={timeOn} onChange={setTimeOn} />
+          <TimeField id="ml-off" label="Time off (HH:MM)" value={timeOff} onChange={setTimeOff} />
         </div>
 
         {error ? <div className="admin__form-error">{error}</div> : null}
@@ -333,6 +464,10 @@ function EditEntryModal({
     setError('');
     if (!date) { setError('Choose a date.'); return; }
     if (!timeOn) { setError('Enter a time on.'); return; }
+    if (!TIME_FORMAT.test(timeOn) || (timeOff && !TIME_FORMAT.test(timeOff))) {
+      setError('Enter times as HH:MM (24h).');
+      return;
+    }
     const clockIn = combine(date, timeOn);
     const clockOut = timeOff ? combine(date, timeOff) : null;
     if (clockOut && new Date(clockOut).getTime() <= new Date(clockIn).getTime()) {
@@ -369,20 +504,8 @@ function EditEntryModal({
         onClick={openPicker}
       />
       <div className="admin__form-row">
-        <LabelledInput
-          id="edit-on"
-          label="Time on (HH:MM)"
-          type="time"
-          value={timeOn}
-          onChange={(e) => setTimeOn(e.target.value)}
-        />
-        <LabelledInput
-          id="edit-off"
-          label="Time off (HH:MM)"
-          type="time"
-          value={timeOff}
-          onChange={(e) => setTimeOff(e.target.value)}
-        />
+        <TimeField id="edit-on" label="Time on (HH:MM)" value={timeOn} onChange={setTimeOn} />
+        <TimeField id="edit-off" label="Time off (HH:MM)" value={timeOff} onChange={setTimeOff} />
       </div>
 
       {error ? <div className="admin__form-error">{error}</div> : null}
