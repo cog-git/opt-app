@@ -12,7 +12,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import jsQR from 'jsqr';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Button, Field, Logo } from '@opt/ui';
 import { kioskPair, getKioskSession, clearKioskSession } from '../api';
 
@@ -26,7 +26,9 @@ function BackIcon() {
 
 export function KioskPairPage() {
   const navigate = useNavigate();
-  const [code, setCode] = useState('');
+  const [searchParams] = useSearchParams();
+  const codeFromUrl = searchParams.get('code')?.trim().toUpperCase() ?? '';
+  const [code, setCode] = useState(codeFromUrl);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [scanning, setScanning] = useState(false);
@@ -108,7 +110,15 @@ export function KioskPairPage() {
   }, [stopCamera, submitCode]);
 
   useEffect(() => {
-    if (!paired) startCamera();
+    if (paired) return;
+    // Scanning the pairing QR with a phone camera opens this page with
+    // ?code=... already set — complete pairing straight away instead of
+    // also kicking off this device's own camera scan.
+    if (codeFromUrl) {
+      submitCode(codeFromUrl);
+      return;
+    }
+    startCamera();
     return () => stopCamera();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -142,7 +152,9 @@ export function KioskPairPage() {
             <p style={{ fontSize: 16, color: 'var(--muted)', fontWeight: 500 }}>
               {paired
                 ? `Already paired to ${paired.tenant.org}. Pairing again switches this device to a different organisation.`
-                : 'Generate a pairing code from the admin console (Kiosks page), then scan its QR code or type it in below.'}
+                : codeFromUrl && busy
+                  ? 'Pairing code found in the link — completing pairing…'
+                  : 'Generate a pairing code from the admin console (Kiosks page), then scan its QR code or type it in below.'}
             </p>
           </div>
 
@@ -153,7 +165,7 @@ export function KioskPairPage() {
             </div>
           )}
 
-          {!scanning && !paired && (
+          {!scanning && !paired && !(codeFromUrl && busy) && (
             <div style={{ marginBottom: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
               {cameraError && (
                 <div style={{ color: 'var(--rose-deeper)', fontSize: 14, fontWeight: 600, textAlign: 'center' }}>
@@ -171,6 +183,7 @@ export function KioskPairPage() {
             placeholder="e.g. 7K3M9QRT"
             value={code}
             onChange={(e) => setCode(e.target.value.toUpperCase())}
+            disabled={busy}
           />
 
           {error && (

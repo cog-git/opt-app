@@ -289,7 +289,11 @@ function PairingModal({ screen, onClose }: { screen: Screen; onClose: () => void
       if (gen !== generation.current) return;
       setCode(pairing.code);
       setExpiresAt(pairing.expiresAt);
-      const dataUrl = await QRCode.toDataURL(pairing.code, { width: 220, margin: 1 });
+      // Encode a full URL (not the bare code) so scanning with any phone
+      // camera opens the kiosk pairing page with the code pre-filled,
+      // instead of just showing plain text with nothing to tap.
+      const pairingUrl = `${window.location.origin}/kiosk/pair?code=${encodeURIComponent(pairing.code)}`;
+      const dataUrl = await QRCode.toDataURL(pairingUrl, { width: 220, margin: 1 });
       if (gen !== generation.current) return;
       setQrDataUrl(dataUrl);
     } catch (e) {
