@@ -90,8 +90,12 @@ export function ManualLogPage() {
     };
   }, [version]);
 
+  // Only kiosk users (role 'staff', shown as "Kiosk Staff" — see ROLE_LABEL in
+  // adminStore.ts) actually clock in/out via the kiosk. Office staff/admin/owner
+  // are back-office accounts that never generate a kiosk shift, so they're not
+  // valid picks for a manual clock-in/out correction.
   const staff = useMemo(
-    () => getUsers().filter((u) => u.archivedAt === null),
+    () => getUsers().filter((u) => u.archivedAt === null && u.role === 'staff'),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [version, tick],
   );
