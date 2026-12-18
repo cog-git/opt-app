@@ -294,6 +294,76 @@ export function ReportsPage() {
         </div>
       </div>
 
+      {clockOnly && (
+        <div className="admin__card" style={{ marginBottom: 24 }}>
+          <div className="admin__page-head" style={{ marginBottom: 12, padding: '18px 20px 0' }}>
+            <div className="admin__card-title" style={{ padding: 0 }}>Scheduled reports</div>
+            <Button variant="primary" onClick={() => setAddScheduleOpen(true)} style={{ gap: 8 }}>
+              <PlusIcon stroke="var(--ink)" />
+              New schedule
+            </Button>
+          </div>
+          <p className="admin__sub" style={{ marginTop: -4, marginBottom: 12, padding: '0 20px' }}>
+            Automatically email an Excel timesheet — one sheet per person who clocked in — on a
+            one-off date or a recurring schedule.
+          </p>
+          <table className="admin__table">
+            <thead>
+              <tr>
+                <th>Recurrence</th>
+                <th>Covers</th>
+                <th>Next run</th>
+                <th>Recipients</th>
+                <th>Status</th>
+                <th style={{ textAlign: 'right' }}>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {reportSchedules.length === 0 && (
+                <tr>
+                  <td colSpan={6}>
+                    <div className="admin__empty">No scheduled reports yet.</div>
+                  </td>
+                </tr>
+              )}
+              {reportSchedules.map((s) => (
+                <tr key={s.id}>
+                  <td><span className="admin__strong">{RECURRENCE_LABELS[s.recurrence]}</span></td>
+                  <td><span className="admin__sub">Last {s.lookbackDays} day{s.lookbackDays === 1 ? '' : 's'}</span></td>
+                  <td><span className="admin__sub">{formatDateTime(s.nextRunAt)}</span></td>
+                  <td><span className="admin__sub">{s.recipientEmails.join(', ')}</span></td>
+                  <td>
+                    {s.active ? <Badge tone="flora">Active</Badge> : <Badge tone="grey">Paused</Badge>}
+                  </td>
+                  <td>
+                    <div className="admin__actions">
+                      <button
+                        className="admin__link-btn admin__link-btn--sky"
+                        onClick={() => handleToggleScheduleActive(s)}
+                      >
+                        {s.active ? 'Pause' : 'Resume'}
+                      </button>
+                      <button
+                        className="admin__link-btn admin__link-btn--sky"
+                        onClick={() => setEditingSchedule(s)}
+                      >
+                        Edit
+                      </button>
+                      <button
+                        className="admin__link-btn admin__link-btn--rose"
+                        onClick={() => setPendingArchiveSchedule(s)}
+                      >
+                        Delete
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
       {/* Filter bar: period + workshop + person */}
       <div className="admin__filter-bar">
         <div className="admin__seg" style={{ marginBottom: 0 }}>
@@ -484,8 +554,11 @@ export function ReportsPage() {
         </div>
 
         <div className="admin__report-grid">
-          {/* Hours by person */}
-          <div className="admin__card">
+          {/* Hours by person — spans full width on clock-in tenants, who have
+              no job/workshop tables alongside it (otherwise it'd sit alone in
+              a third of the row with the rest of the grid empty, squeezing
+              the Person/Role/Hours columns for no reason). */}
+          <div className={`admin__card${clockOnly ? ' admin__chart-span2' : ''}`}>
             <div className="admin__card-title">Hours by person</div>
             <table className="admin__table">
               <thead>
@@ -566,76 +639,6 @@ export function ReportsPage() {
           )}
         </div>
         </>
-      )}
-
-      {clockOnly && (
-        <div className="admin__card" style={{ marginTop: 24 }}>
-          <div className="admin__page-head" style={{ marginBottom: 12, padding: '18px 20px 0' }}>
-            <div className="admin__card-title" style={{ padding: 0 }}>Scheduled reports</div>
-            <Button variant="primary" onClick={() => setAddScheduleOpen(true)} style={{ gap: 8 }}>
-              <PlusIcon stroke="var(--ink)" />
-              New schedule
-            </Button>
-          </div>
-          <p className="admin__sub" style={{ marginTop: -4, marginBottom: 12, padding: '0 20px' }}>
-            Automatically email an Excel timesheet — one sheet per person who clocked in — on a
-            one-off date or a recurring schedule.
-          </p>
-          <table className="admin__table">
-            <thead>
-              <tr>
-                <th>Recurrence</th>
-                <th>Covers</th>
-                <th>Next run</th>
-                <th>Recipients</th>
-                <th>Status</th>
-                <th style={{ textAlign: 'right' }}>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {reportSchedules.length === 0 && (
-                <tr>
-                  <td colSpan={6}>
-                    <div className="admin__empty">No scheduled reports yet.</div>
-                  </td>
-                </tr>
-              )}
-              {reportSchedules.map((s) => (
-                <tr key={s.id}>
-                  <td><span className="admin__strong">{RECURRENCE_LABELS[s.recurrence]}</span></td>
-                  <td><span className="admin__sub">Last {s.lookbackDays} day{s.lookbackDays === 1 ? '' : 's'}</span></td>
-                  <td><span className="admin__sub">{formatDateTime(s.nextRunAt)}</span></td>
-                  <td><span className="admin__sub">{s.recipientEmails.join(', ')}</span></td>
-                  <td>
-                    {s.active ? <Badge tone="flora">Active</Badge> : <Badge tone="grey">Paused</Badge>}
-                  </td>
-                  <td>
-                    <div className="admin__actions">
-                      <button
-                        className="admin__link-btn admin__link-btn--sky"
-                        onClick={() => handleToggleScheduleActive(s)}
-                      >
-                        {s.active ? 'Pause' : 'Resume'}
-                      </button>
-                      <button
-                        className="admin__link-btn admin__link-btn--sky"
-                        onClick={() => setEditingSchedule(s)}
-                      >
-                        Edit
-                      </button>
-                      <button
-                        className="admin__link-btn admin__link-btn--rose"
-                        onClick={() => setPendingArchiveSchedule(s)}
-                      >
-                        Delete
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
       )}
 
       {addScheduleOpen && (

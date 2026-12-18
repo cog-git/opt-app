@@ -4,6 +4,7 @@ import { listTimeEntriesClockedInBetween } from '../repos/timeEntries.js';
 import { getTenant } from '../repos/tenants.js';
 import { buildTimesheetWorkbook } from './timesheetExcel.js';
 import { sendTimesheetReportEmail } from './mailer.js';
+import { buildReportFilename } from './reportFilename.js';
 
 function formatDate(d: Date): string {
   return d.toISOString().slice(0, 10);
@@ -36,7 +37,11 @@ export async function runDueReportSchedules(db: Queryable, now = new Date()): Pr
         org: tenant.org,
         periodLabel,
         attachment: workbook,
-        filename: `${tenant.org} timesheet ${formatDate(from)}_${formatDate(to)}.xlsx`,
+        // This workbook covers every person who clocked in during the period
+        // (one sheet per person), so there's no single "user" to name it
+        // after — "All Staff" stands in for that name slot; see
+        // buildReportFilename for the <name>_<dd-mm-yy>_<organisation> convention.
+        filename: buildReportFilename('All Staff', from, tenant.org, 'xlsx'),
       });
 
       await recordReportScheduleRun(db, schedule.id, now);

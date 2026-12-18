@@ -890,7 +890,10 @@ a.admin__stat:hover {
 }
 .admin__report-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  /* Hours by person carries an extra column (Person, Role, Hours vs. just a
+     label + Hours for the job/workshop tables), so give it a bit more of the
+     row — an equal three-way split was squeezing names and roles together. */
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr);
   gap: 22px;
   align-items: start;
 }
