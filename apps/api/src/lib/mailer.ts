@@ -81,25 +81,38 @@ export async function sendPasswordResetEmail(input: PasswordResetEmailInput): Pr
   await t.sendMail({ from: FROM, to: input.to, subject, text });
 }
 
+export interface TimesheetReportAttachment {
+  filename: string;
+  content: Buffer;
+}
+
 export interface TimesheetReportEmailInput {
   to: string[];
   org: string;
   periodLabel: string;
-  attachment: Buffer;
-  filename: string;
+  attachments: TimesheetReportAttachment[];
 }
 
 /**
- * Sends a scheduled timesheet Excel report as an attachment. If SMTP isn't
- * configured (e.g. local dev), logs and skips — a scheduled run should never
- * throw for lack of mail config, since the poller would otherwise retry it
- * forever.
+ * Sends a scheduled timesheet report. Each person gets their own Excel file
+ * (per Ryan's request — one workbook per person, not one combined
+ * multi-sheet workbook), but recipients still get a single email per
+ * schedule run with every person's file attached, rather than one email per
+ * person — nodemailer's attachments array already supports many files on
+ * one message, so this keeps the existing one-email-per-run cadence intact.
+ * If SMTP isn't configured (e.g. local dev), logs and skips — a scheduled
+ * run should never throw for lack of mail config, since the poller would
+ * otherwise retry it forever.
  */
 export async function sendTimesheetReportEmail(input: TimesheetReportEmailInput): Promise<void> {
   const subject = `${input.org} timesheet report — ${input.periodLabel}`;
   const text =
-    `Attached is the ${input.org} timesheet report for ${input.periodLabel}.\n\n` +
-    `— OPT Systems\n${FROM}`;
+    input.attachments.length > 0
+      ? `Attached is the ${input.org} timesheet report for ${input.periodLabel}: one Excel file per ` +
+        `person who clocked in during this period (${input.attachments.length} ` +
+        `${input.attachments.length === 1 ? 'person' : 'people'}).\n\n— OPT Systems\n${FROM}`
+      : `No one clocked in at ${input.org} during ${input.periodLabel}, so there's no timesheet report to attach.\n\n` +
+        `— OPT Systems\n${FROM}`;
 
   const t = getTransporter();
   if (!t) {
@@ -111,6 +124,6 @@ export async function sendTimesheetReportEmail(input: TimesheetReportEmailInput)
     to: input.to,
     subject,
     text,
-    attachments: [{ filename: input.filename, content: input.attachment }],
+    attachments: input.attachments.map((a) => ({ filename: a.filename, content: a.content })),
   });
 }

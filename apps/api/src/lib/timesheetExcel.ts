@@ -11,29 +11,50 @@ function hoursBetween(clockIn: string, clockOut: string): number {
   return Math.max(0, ms / 3_600_000);
 }
 
-function sanitizeSheetName(name: string, used: Set<string>): string {
-  let base = name.replace(INVALID_SHEET_CHARS, ' ').trim() || 'Sheet';
-  base = base.slice(0, MAX_SHEET_NAME);
-  let candidate = base;
-  let n = 2;
-  while (used.has(candidate.toLowerCase())) {
-    const suffix = ` (${n})`;
-    candidate = base.slice(0, MAX_SHEET_NAME - suffix.length) + suffix;
-    n += 1;
+function sanitizeSheetName(name: string): string {
+  const base = name.replace(INVALID_SHEET_CHARS, ' ').trim() || 'Sheet';
+  return base.slice(0, MAX_SHEET_NAME);
+}
+
+/** One person's timesheet workbook: a single "Timesheet" sheet listing their
+ *  clock-in/out rows with hours elapsed. */
+async function buildOnePersonWorkbook(displayName: string, rows: ClockedTimeEntry[]): Promise<Buffer> {
+  const workbook = new ExcelJS.Workbook();
+  const sheet = workbook.addWorksheet(sanitizeSheetName(displayName) || 'Timesheet');
+  const header = sheet.addRow(['Clocked in', 'Clocked out', 'Hours']);
+  header.font = { bold: true };
+  sheet.columns = [{ width: 20 }, { width: 20 }, { width: 10 }];
+
+  for (const entry of rows) {
+    const row = sheet.addRow([
+      new Date(entry.clockIn),
+      new Date(entry.clockOut),
+      hoursBetween(entry.clockIn, entry.clockOut),
+    ]);
+    row.getCell(1).numFmt = DATE_FMT;
+    row.getCell(2).numFmt = DATE_FMT;
+    row.getCell(3).numFmt = HOURS_FMT;
   }
-  used.add(candidate.toLowerCase());
-  return candidate;
+
+  const buffer = await workbook.xlsx.writeBuffer();
+  return Buffer.from(buffer);
+}
+
+export interface PersonTimesheetWorkbook {
+  displayName: string;
+  buffer: Buffer;
 }
 
 /**
- * One worksheet per person, columns: clocked in, clocked out, hours elapsed.
- * Rows are grouped by displayName — callers pass entries already ordered by
- * person then clock-in time (see listTimeEntriesClockedInBetween).
+ * One standalone workbook per person (per Ryan's request: each Excel report
+ * must be for a single person, with that person's name leading the
+ * filename), rather than one workbook with a worksheet per person. Rows are
+ * grouped by displayName — callers pass entries already ordered by person
+ * then clock-in time (see listTimeEntriesClockedInBetween).
+ *
+ * Returns one entry per distinct person who clocked in; empty if nobody did.
  */
-export async function buildTimesheetWorkbook(entries: ClockedTimeEntry[]): Promise<Buffer> {
-  const workbook = new ExcelJS.Workbook();
-  const usedNames = new Set<string>();
-
+export async function buildTimesheetWorkbooks(entries: ClockedTimeEntry[]): Promise<PersonTimesheetWorkbook[]> {
   const byPerson = new Map<string, ClockedTimeEntry[]>();
   for (const entry of entries) {
     const list = byPerson.get(entry.displayName) ?? [];
@@ -41,28 +62,9 @@ export async function buildTimesheetWorkbook(entries: ClockedTimeEntry[]): Promi
     byPerson.set(entry.displayName, list);
   }
 
-  if (byPerson.size === 0) {
-    workbook.addWorksheet(sanitizeSheetName('No clock-ins', usedNames));
-  }
-
+  const workbooks: PersonTimesheetWorkbook[] = [];
   for (const [displayName, rows] of byPerson) {
-    const sheet = workbook.addWorksheet(sanitizeSheetName(displayName, usedNames));
-    const header = sheet.addRow(['Clocked in', 'Clocked out', 'Hours']);
-    header.font = { bold: true };
-    sheet.columns = [{ width: 20 }, { width: 20 }, { width: 10 }];
-
-    for (const entry of rows) {
-      const row = sheet.addRow([
-        new Date(entry.clockIn),
-        new Date(entry.clockOut),
-        hoursBetween(entry.clockIn, entry.clockOut),
-      ]);
-      row.getCell(1).numFmt = DATE_FMT;
-      row.getCell(2).numFmt = DATE_FMT;
-      row.getCell(3).numFmt = HOURS_FMT;
-    }
+    workbooks.push({ displayName, buffer: await buildOnePersonWorkbook(displayName, rows) });
   }
-
-  const buffer = await workbook.xlsx.writeBuffer();
-  return Buffer.from(buffer);
+  return workbooks;
 }

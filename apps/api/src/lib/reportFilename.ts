@@ -27,9 +27,9 @@ function formatDdMmYy(d: Date): string {
 /**
  * Builds a generated-report filename as `<name>_<dd-mm-yy>_<organisation>.<ext>`.
  *
- * `name` identifies who/what the report covers — a single person's name for a
- * per-person report, or a descriptive subject (e.g. "All Staff", a workshop
- * name) when the report spans multiple people and no single name applies.
+ * `name` identifies who the report covers — every generated report is a
+ * single person's report, so this is that person's name (per Ryan's
+ * request, each Excel file covers one person and is named after them).
  * `date` should be whichever date the caller already treats as *the* report
  * date (e.g. the start of a date-range report).
  */

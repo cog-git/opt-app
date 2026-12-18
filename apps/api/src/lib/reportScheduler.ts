@@ -2,7 +2,7 @@ import type { Queryable } from '../db.js';
 import { listDueReportSchedules, recordReportScheduleRun } from '../repos/reportSchedules.js';
 import { listTimeEntriesClockedInBetween } from '../repos/timeEntries.js';
 import { getTenant } from '../repos/tenants.js';
-import { buildTimesheetWorkbook } from './timesheetExcel.js';
+import { buildTimesheetWorkbooks } from './timesheetExcel.js';
 import { sendTimesheetReportEmail } from './mailer.js';
 import { buildReportFilename } from './reportFilename.js';
 
@@ -29,19 +29,23 @@ export async function runDueReportSchedules(db: Queryable, now = new Date()): Pr
       const to = now;
       const from = new Date(now.getTime() - schedule.lookbackDays * 24 * 60 * 60 * 1000);
       const entries = await listTimeEntriesClockedInBetween(db, schedule.tenantId, from, to);
-      const workbook = await buildTimesheetWorkbook(entries);
+      const workbooks = await buildTimesheetWorkbooks(entries);
       const periodLabel = `${formatDate(from)} to ${formatDate(to)}`;
+
+      // One Excel file per person (per Ryan's request), each named after
+      // that person per the <name>_<dd-mm-yy>_<organisation> convention —
+      // see buildReportFilename. All files for this run go out as
+      // attachments on a single email; see sendTimesheetReportEmail.
+      const attachments = workbooks.map((w) => ({
+        filename: buildReportFilename(w.displayName, from, tenant.org, 'xlsx'),
+        content: w.buffer,
+      }));
 
       await sendTimesheetReportEmail({
         to: schedule.recipientEmails,
         org: tenant.org,
         periodLabel,
-        attachment: workbook,
-        // This workbook covers every person who clocked in during the period
-        // (one sheet per person), so there's no single "user" to name it
-        // after — "All Staff" stands in for that name slot; see
-        // buildReportFilename for the <name>_<dd-mm-yy>_<organisation> convention.
-        filename: buildReportFilename('All Staff', from, tenant.org, 'xlsx'),
+        attachments,
       });
 
       await recordReportScheduleRun(db, schedule.id, now);

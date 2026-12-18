@@ -304,8 +304,8 @@ export function ReportsPage() {
             </Button>
           </div>
           <p className="admin__sub" style={{ marginTop: -4, marginBottom: 12, padding: '0 20px' }}>
-            Automatically email an Excel timesheet — one sheet per person who clocked in — on a
-            one-off date or a recurring schedule.
+            Automatically email an Excel timesheet for each person who clocked in — one file per
+            person — on a one-off date or a recurring schedule.
           </p>
           <table className="admin__table">
             <thead>
@@ -778,7 +778,7 @@ function ReportScheduleModal({
   return (
     <Modal
       title={editing ? 'Edit scheduled report' : 'New scheduled report'}
-      description="Each run emails an Excel workbook with one sheet per person who clocked in during the chosen timeframe."
+      description="Each run emails one Excel file per person who clocked in during the chosen timeframe."
       onClose={onClose}
     >
       <SelectField
